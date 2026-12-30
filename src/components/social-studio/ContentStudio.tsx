@@ -4,13 +4,15 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CUSTOMER_PUBLISH_PLATFORMS } from '@/lib/social/providers/platforms'
-import { PROVIDERS } from '@/lib/social/providers/registry'
+import { customerPublishPlatforms } from '@/lib/social/providers/platforms'
+import { customerPublishSpec, PROVIDERS } from '@/lib/social/providers/registry'
 import type { ContentStatus, ContentTarget, PlatformTexts, TargetStatus, TestTargetResult, WorkspaceContent } from '@/lib/social/studio/content'
 import { fromZonedInput } from '@/lib/social/studio/time'
+import { describeTikTokChoices, type TikTokChoices } from '@/lib/social/studio/tiktokOptions'
 import type { PublicMedia } from '@/lib/social/studio/media'
 import type { StudioAccount } from '@/lib/social/studio/view'
 import { useResource, useWorkspace } from './StudioProvider'
+import { TikTokDeclaration, TikTokOptions } from './TikTokOptions'
 import { btn, btnPrimary, card, Empty, fmtDate, input, Loading, Notice, PageHead, Pill, ProviderMark, providerName, type Tone } from './ui'
 
 const STATUS: Record<ContentStatus, [Tone, string]> = {
@@ -40,11 +42,12 @@ const TARGET: Record<TargetStatus, [Tone, string]> = {
 const EDITABLE: ContentStatus[] = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'failed', 'cancelled']
 
 export function ContentComposer() {
-  const { can, call } = useWorkspace()
+  const { ws, can, call } = useWorkspace()
   const accounts = useResource<{ accounts: StudioAccount[]; nextCursor: string | null }>('/accounts?limit=100&status=active')
   const media = useResource<{ media: PublicMedia[] }>('/media')
   const [text, setText] = useState('')
   const [texts, setTexts] = useState<PlatformTexts>({})
+  const [tiktok, setTiktok] = useState<Record<string, TikTokChoices>>({})
   const [link, setLink] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const existing = useResource<{ content: WorkspaceContent[] }>(editing ? '/content' : null)
@@ -59,6 +62,7 @@ export function ContentComposer() {
     if (!c) return
     setText(c.text)
     setTexts(c.texts)
+    setTiktok(c.tiktok ?? {})
     setLink(c.link ?? '')
     setTargets(c.accountIds)
     setFiles(c.mediaIds)
@@ -69,19 +73,22 @@ export function ContentComposer() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const r = await call(editing ? `/content/${encodeURIComponent(editing)}` : '/content', { method: editing ? 'PATCH' : 'POST', body: { text, texts, link: link.trim(), accountIds: targets, mediaIds: files } })
+    const r = await call(editing ? `/content/${encodeURIComponent(editing)}` : '/content', { method: editing ? 'PATCH' : 'POST', body: { text, texts, ...(ws.tiktokOpen ? { tiktok } : {}), link: link.trim(), accountIds: targets, mediaIds: files } })
     setBusy(false)
     if (!r.ok) return setNotice({ ok: false, text: r.error })
     if (editing) return setNotice({ ok: true, text: 'Değişiklik kaydedildi. Önceki onay artık geçerli değil.' })
     setText('')
     setTexts({})
+    setTiktok({})
     setLink('')
     setTargets([])
     setFiles([])
     setNotice({ ok: true, text: 'Taslak kaydedildi.' })
   }
 
-  const variants = CUSTOMER_PUBLISH_PLATFORMS.filter((p) => targets.some((t) => t.startsWith(`${p}_`)))
+  const variants = customerPublishPlatforms(ws.tiktokOpen).filter((p) => targets.some((t) => t.startsWith(`${p}_`)))
+  const tiktokAccounts = ws.tiktokOpen ? (accounts.data?.accounts.filter((a) => a.platform === 'tiktok' && targets.includes(a.id)) ?? []) : []
+  const video = media.data?.media.find((m) => files.includes(m.id) && m.contentType.startsWith('video/')) ?? null
 
   return (
     <>
@@ -103,7 +110,7 @@ export function ContentComposer() {
                 {variants.map((p) => {
                   const own = texts[p]
                   const len = (own ?? text).length
-                  const max = PROVIDERS[p].customerPublish!.textMax
+                  const max = customerPublishSpec(p, ws.tiktokOpen)!.textMax
                   return (
                     <div key={p}>
                       <label className="flex min-h-10 items-center gap-3 text-sm">
@@ -147,12 +154,13 @@ export function ContentComposer() {
                   <input type="checkbox" className="h-4 w-4" checked={targets.includes(a.id)} onChange={() => toggle(setTargets, a.id)} />
                   <ProviderMark id={a.platform} />
                   <span className="min-w-0 flex-1 truncate">{a.displayName}</span>
-                  {!PROVIDERS[a.platform].customerPublish ? <span className="text-xs text-[rgb(var(--text-secondary))]">Yayın yok</span> : !a.publishReady ? <span className="text-xs text-amber-900">Hazır değil</span> : null}
+                  {!customerPublishSpec(a.platform, ws.tiktokOpen) ? <span className="text-xs text-[rgb(var(--text-secondary))]">Yayın yok</span> : !a.publishReady ? <span className="text-xs text-amber-900">Hazır değil</span> : null}
                 </label>
               ))}
             </div>
             {accounts.data?.nextCursor ? <p className="mt-2 text-xs text-[rgb(var(--text-secondary))]">İlk 100 etkin hesap gösteriliyor.</p> : null}
           </fieldset>
+          {tiktokAccounts.map((a) => <TikTokOptions key={a.id} account={a} video={video} value={tiktok[a.id]} onChange={(next) => setTiktok((v) => ({ ...v, [a.id]: next }))} />)}
           <button type="submit" className={cn(btnPrimary, 'mt-5 w-full')} disabled={busy || (!text.trim() && !Object.values(texts).some((t) => t?.trim()) && !link.trim() && files.length === 0)}>
             {busy ? 'Kaydediliyor' : editing ? 'Değişikliği kaydet' : 'Taslağı kaydet'}
           </button>
@@ -231,8 +239,9 @@ export function ContentQueue() {
                 {c.status === 'scheduled' && c.scheduledAt ? <span className="font-semibold text-[rgb(var(--color-text))]">Yayın saati: {fmtDate(c.scheduledAt, ws.timezone)}</span> : null}
               </div>
               <p className="mt-3 max-w-[75ch] whitespace-pre-wrap break-words text-sm leading-relaxed">{c.text || 'Metinsiz içerik'}</p>
-              {CUSTOMER_PUBLISH_PLATFORMS.map((p) => (c.texts[p] ? <p key={p} className="mt-2 max-w-[75ch] whitespace-pre-wrap break-words text-sm"><span className="font-semibold">{providerName(p)} metni:</span> {c.texts[p]}</p> : null))}
+              {customerPublishPlatforms(true).map((p) => (c.texts[p] ? <p key={p} className="mt-2 max-w-[75ch] whitespace-pre-wrap break-words text-sm"><span className="font-semibold">{providerName(p)} metni:</span> {c.texts[p]}</p> : null))}
               {c.link ? <p className="mt-1 break-all text-sm text-[rgb(var(--text-secondary))]">{c.link}</p> : null}
+              {Object.entries(c.tiktok ?? {}).map(([id, t]) => <p key={id} className="mt-1 text-sm text-[rgb(var(--text-secondary))]"><span className="font-semibold">TikTok{c.targets[id] ? ` ${c.targets[id].label}` : ''}:</span> {describeTikTokChoices(t)}</p>)}
               {targets.length ? (
                 <ul aria-label="Yayın sonuçları" className="mt-4 grid gap-2 rounded-[10px] bg-[rgb(var(--color-surface))] p-3 text-sm">
                   {targets.map(([id, t]) => (
@@ -264,6 +273,7 @@ export function ContentQueue() {
               {confirm === c.id ? (
                 <div className="mt-4 rounded-[10px] border border-[rgb(var(--color-border))] p-4 text-sm">
                   <p className="font-semibold">{c.accountIds.length} hesapta yayınlanacak. Yayın geri alınamaz; gönderiyi sonradan silmek platforma göre değişir.</p>
+                  {ws.tiktokOpen && Object.keys(c.tiktok ?? {}).length ? <p className="mt-2"><TikTokDeclaration branded={Object.values(c.tiktok).some((t) => t.brandedContent)} /> TikTok videoyu birkaç dakika işleyebilir.</p> : null}
                   <label htmlFor={`when-${c.id}`} className="mt-3 block">Yayın saati <span className="text-[rgb(var(--text-secondary))]">({ws.timezone} saati; boş bırakırsanız şimdi)</span></label>
                   <input id={`when-${c.id}`} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(input, 'mt-1 max-w-[260px]')} />
                   <div className="mt-3 flex flex-wrap gap-2">

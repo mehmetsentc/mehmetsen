@@ -58,4 +58,5 @@ Yukarıdaki matriste "Yayın: Var / Sınırlı" kurumsal motoru da kapsar. Müş
 | Facebook | metin, bağlantı, görsel | JPEG, PNG ≤ 8 MB | 63.206 |
 | Instagram | görsel, Reels | JPEG ≤ 8 MB | 2.200 |
 | Threads | metin, bağlantı, görsel | JPEG, PNG ≤ 8 MB | 500 (emoji bayt sayılır) |
-| WhatsApp, TikTok, X, YouTube | yok (`customerPublishNote` nedeni söyler) | — | — |
+| TikTok | varsayılan yok; `SOCIAL_TIKTOK_CUSTOMER_PUBLISHING` açıksa yalnız video (`customerPublishGated`) | — | 2.200 |
+| WhatsApp, X, YouTube | yok (`customerPublishNote` nedeni söyler) | — | — |

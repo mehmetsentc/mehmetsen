@@ -23,6 +23,8 @@ export interface StudioWorkspace {
   role: WorkspaceRole
   /** Sunucu bayrağı: bu alan platforma gönderebilir mi? Yalnız gösterim; sunucu yeniden denetler. */
   publishOpen: boolean
+  /** Sunucu bayrağı: TikTok müşteri yayını açık mı? Kapalıyken arayüz TikTok'u yayın hedefi saymaz. */
+  tiktokOpen: boolean
   approvalRequired: boolean
   /** Yayın saatlerinin yazıldığı ve gösterildiği saat dilimi. */
   timezone: string

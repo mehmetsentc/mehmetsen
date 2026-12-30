@@ -88,6 +88,7 @@ const TEXT: Record<string, string> = {
   verification_pending: 'Platform gönderi kimliği verdi ama gönderi henüz okunamadı',
   uncertain: 'Sonuç belirsiz: platform gönderiyi almış olabilir. Yeniden gönderilmedi',
   cancelled_by_user: 'Yayın iptal edildi',
+  tiktok_processing: 'TikTok videoyu birkaç dakika işleyebilir; sonucu «Platformda denetle» ile görün. Yeniden gönderilmedi',
   token_invalid: 'Platform hesabın erişim anahtarını kabul etmedi; hesabı yeniden bağlayıp tekrar gönderin',
 }
 
@@ -98,7 +99,7 @@ export function errorCategory(code: string): ErrorCategory {
   if (code === 'daily_limit') return 'RATE_LIMIT'
   if (['not_sent', 'max_attempts', 'platform_server_error_before_publish'].includes(code)) return 'NETWORK'
   if (['uncertain', 'verification_pending', 'exception', 'transport_error', 'platform_server_error', 'no_platform_id', 'uncertain_previous_attempt', 'lease_expired'].includes(code)) return 'UNCERTAIN'
-  if (code === 'platform_rejected' || /^(container|no_container)/.test(code)) return 'PLATFORM'
+  if (code === 'platform_rejected' || /^(container|no_container|tiktok_)/.test(code)) return 'PLATFORM'
   return 'ACCOUNT'
 }
 
@@ -328,7 +329,7 @@ export interface RunDeps {
 function fromLedger(rec: LedgerRecord | null): Outcome {
   if (rec?.status === 'succeeded' && rec.verifiedAt) return { status: 'PUBLISHED', code: null, message: null, externalPostId: rec.externalPostId, permalink: rec.permalink ?? null }
   if (rec?.status === 'succeeded') return { status: 'UNCERTAIN', code: 'verification_pending', message: TEXT.verification_pending!, externalPostId: rec.externalPostId }
-  return { status: 'UNCERTAIN', code: rec?.errorCode ?? 'uncertain', message: TEXT.uncertain! }
+  return { status: 'UNCERTAIN', code: rec?.errorCode ?? 'uncertain', message: rec?.platform === 'tiktok' && rec.containerId ? TEXT.tiktok_processing! : TEXT.uncertain! }
 }
 
 export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcome | null> {
@@ -349,7 +350,7 @@ export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcom
     let innerCode: string | undefined
     const res: TargetedPublishResult = await publishToTarget({
       newsId: c.id,
-      platform: j.platform as 'facebook' | 'instagram' | 'threads',
+      platform: j.platform as 'facebook' | 'instagram' | 'threads' | 'tiktok',
       format: j.format,
       mode: j.format,
       accountId: j.accountId,
@@ -360,11 +361,11 @@ export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcom
       now,
       publish: async (t, attempt) => {
         const m = media[0]
-        const post: CustomerPost = { text: textFor(c, j.platform), link: c.link, media: null }
+        const post: CustomerPost = { text: textFor(c, j.platform), link: c.link, media: null, ...(j.platform === 'tiktok' ? { tiktok: c.tiktok[j.accountId] ?? null } : {}) }
         if (m) {
           // İmzalı adres yalnız bu değişkende yaşar; deftere, günlüğe, yanıta yazılmaz.
           const [url] = await deps.bucket.file(m.key).getSignedUrl({ version: 'v4', action: 'read', expires: Date.now() + PUBLISH_URL_TTL_MS, responseType: m.contentType })
-          post.media = { kind: m.contentType.startsWith('video/') ? 'video' : 'image', url }
+          post.media = { kind: m.contentType.startsWith('video/') ? 'video' : 'image', url, contentType: m.contentType }
         }
         const r = await adapter.publish(post, t, {
           note: attempt.note,
@@ -462,6 +463,7 @@ export async function checkTarget(db: Db, input: { access: WorkspaceAccess; id: 
   if (t.status !== 'UNCERTAIN') return fail(409, 'not_uncertain', 'Bu hedefin sonucu zaten belli')
   const a = (await accountsOf(db, ws.id, [accountId]))?.[0]
   const adapter = a && isWorkspaceOwned(a.ownership) ? providerAdapter(a.platform)?.customer : null
+  if (a && !adapter && isWorkspaceOwned(a.ownership)) return fail(409, 'publishing_closed', 'Bu platforma yayın şu anda kapalı; platformda elle denetleyin')
   if (!a || !adapter) return fail(409, 'account_not_in_workspace', 'Hesap artık bu çalışma alanında değil; platformda elle denetleyin')
   if (!reviewerAccountAllowed(ws, input.access.reviewer, a.id)) return fail(403, 'account_not_allowlisted', 'Bu hesap inceleme izin listesinde değil')
   const js = await jobs(db).doc(workspaceJobId(c.id, accountId)).get()

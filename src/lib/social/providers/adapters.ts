@@ -12,7 +12,9 @@ import { refreshDueTokens } from '../accounts/tokenRefresh'
 import { disconnectAccountForActor } from '../actorSocial'
 import { getPlatformConfigStatus } from '../accounts/connect/oauthConfig'
 import { absentFromFeed, isCustomerPublishPlatform, lookPost, manageCustomerPost, publishCustomerPost, readPost, reconcileCustomerPost } from './customerPublish'
-import { connectablePlatform, PROVIDERS, type CustomerPublishSpec, type ProviderId } from './registry'
+import { absentCustomerTikTok, lookCustomerTikTok, manageCustomerTikTok, publishCustomerTikTok, readCustomerTikTok, reconcileCustomerTikTok } from './customerTikTok'
+import { connectablePlatform, customerPublishSpec, type CustomerPublishSpec, type ProviderId } from './registry'
+import { isTikTokCustomerPublishingEnabled } from '../workspace/flags'
 
 export interface ProviderAdapter {
   platform: SocialAccountPlatform
@@ -27,6 +29,13 @@ export interface ProviderAdapter {
   disconnect: typeof disconnectAccountForActor
   /** Müşteri yayını. Registry türleri + platform çağrıları; null = bu platformda yok. */
   customer: { spec: CustomerPublishSpec; publish: typeof publishCustomerPost; read: typeof readPost; look: typeof lookPost; absent: typeof absentFromFeed; manage: typeof manageCustomerPost; reconcile: typeof reconcileCustomerPost } | null
+}
+
+function customerAdapter(id: ProviderId, platform: SocialAccountPlatform): ProviderAdapter['customer'] {
+  const spec = customerPublishSpec(id, isTikTokCustomerPublishingEnabled())
+  if (!spec) return null
+  if (platform === 'tiktok') return { spec, publish: publishCustomerTikTok, read: readCustomerTikTok, look: lookCustomerTikTok, absent: absentCustomerTikTok, manage: manageCustomerTikTok, reconcile: reconcileCustomerTikTok }
+  return isCustomerPublishPlatform(platform) ? { spec, publish: publishCustomerPost, read: readPost, look: lookPost, absent: absentFromFeed, manage: manageCustomerPost, reconcile: reconcileCustomerPost } : null
 }
 
 export function providerAdapter(id: ProviderId): ProviderAdapter | null {
@@ -48,6 +57,6 @@ export function providerAdapter(id: ProviderId): ProviderAdapter | null {
     check: checkAccountConnection,
     refreshDue: refreshDueTokens,
     disconnect: disconnectAccountForActor,
-    customer: PROVIDERS[id].customerPublish && isCustomerPublishPlatform(platform) ? { spec: PROVIDERS[id].customerPublish, publish: publishCustomerPost, read: readPost, look: lookPost, absent: absentFromFeed, manage: manageCustomerPost, reconcile: reconcileCustomerPost } : null,
+    customer: customerAdapter(id, platform),
   }
 }

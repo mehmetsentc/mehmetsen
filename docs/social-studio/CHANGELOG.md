@@ -1,5 +1,13 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayında değil — TikTok müşteri yayını (dal: `claude/tiktok-yayinci-paylasimi`)
+
+- Müşteri çalışma alanlarından TikTok'a video gönderilebilir. `SOCIAL_TIKTOK_CUSTOMER_PUBLISHING` ile açılır; varsayılan kapalıdır ve kapalıyken panel bugünkü gibi davranır.
+- Gizlilik, yorum / Duet / Stitch, ticari içerik ve müzik onayı her içerikte, her hesap için elle seçilir; hiçbirinin varsayılanı yoktur. Seçimler onay özetine girer.
+- Yayın kimliği yüklemeden önce deftere yazılır. Yanıt kaybolursa ya da işleme sürerse sonuç belirsiz kalır, yeniden gönderilmez.
+- TikTok'suz içeriğin onay özeti değişmedi: verilmiş onaylar ve sıradaki işler geçerlidir. Haber akışındaki TikTok penceresi değişmedi. Migration yok.
+- Gerçek TikTok hesabıyla deneme: NOT TESTED. Panel ekranı: HUMAN RETEST.
+
 ## Yayında değil — Yeni gönderilerin ilk okuması
 
 - Okuma sırası canlıda yetmedi: yeni gönderiler, aynı anda vadesi gelen eski yenilemelerin gerisinde kalıyordu. Yeni şerit artık vadeye değil yayın saatine bakar ve hiç okunmamış gönderiyi önce alır. Platform isteği artmaz.

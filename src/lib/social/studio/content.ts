@@ -11,11 +11,13 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Collections } from '@/lib/firebase/collections'
 import { parseSocialAccount, type SocialAccount, type SocialAccountPlatform } from '../accounts/types'
 import { writeWorkspaceAudit, type Db } from '../workspace/store'
-import { PROVIDERS, type CustomerPostKind } from '../providers/registry'
-import { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform } from '../providers/platforms'
+import { customerPublishSpec, PROVIDERS, type CustomerPostKind } from '../providers/registry'
+import { CUSTOMER_PUBLISH_PLATFORMS, customerPublishPlatforms, type CustomerTextPlatform } from '../providers/platforms'
+import { isTikTokCustomerPublishingEnabled } from '../workspace/flags'
 import type { WorkspaceRole } from '../workspace/types'
 import { toStudioAccount } from './view'
 import { parseMedia, type WorkspaceMedia } from './media'
+import { parseTikTokChoices, tiktokChoicesKey, tiktokChoicesProblem, type TikTokChoices } from './tiktokOptions'
 
 export const CONTENT_STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'publishing', 'published', 'partial', 'failed', 'uncertain', 'cancelled', 'removed'] as const
 export type ContentStatus = (typeof CONTENT_STATUSES)[number]
@@ -40,7 +42,7 @@ export interface ContentTarget {
   /** Platformdan silinen ve silindiği geri okunarak doğrulanan gönderi. */
   removed?: { at: number; by: string }
 }
-export type PlatformTexts = Partial<Record<CustomerPublishPlatform, string>>
+export type PlatformTexts = Partial<Record<CustomerTextPlatform, string>>
 export interface ContentApproval {
   id: string
   by: string
@@ -65,6 +67,8 @@ export interface WorkspaceContent {
   link: string | null
   mediaIds: string[]
   accountIds: string[]
+  /** TikTok hesabı → bu içerik için elle yapılan seçimler. */
+  tiktok: Record<string, TikTokChoices>
   status: ContentStatus
   createdBy: string
   /** Son düzenleyen: onay zorunluyken kendi içeriğini onaylayamaz (sahip hariç). */
@@ -87,10 +91,17 @@ const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => ty
 
 function parseTexts(v: unknown): PlatformTexts {
   const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-  return Object.fromEntries(CUSTOMER_PUBLISH_PLATFORMS.flatMap((p) => (typeof r[p] === 'string' && (r[p] as string).trim() ? [[p, (r[p] as string).trim()]] : [])))
+  return Object.fromEntries(customerPublishPlatforms(true).flatMap((p) => (typeof r[p] === 'string' && (r[p] as string).trim() ? [[p, (r[p] as string).trim()]] : [])))
+}
+function parseTikTok(v: unknown): Record<string, TikTokChoices> {
+  const r = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>
+  return Object.fromEntries(Object.entries(r).flatMap(([id, raw]) => {
+    const c = /^tiktok_[0-9A-Za-z_-]{1,64}$/.test(id) ? parseTikTokChoices(raw) : null
+    return c ? [[id, c]] : []
+  }))
 }
 /** Bu platforma gidecek metin. */
-export const textFor = (c: Pick<WorkspaceContent, 'text' | 'texts'>, platform: SocialAccountPlatform): string => c.texts[platform as CustomerPublishPlatform] ?? c.text
+export const textFor = (c: Pick<WorkspaceContent, 'text' | 'texts'>, platform: SocialAccountPlatform): string => c.texts[platform as CustomerTextPlatform] ?? c.text
 
 export function parseContent(id: string, raw: unknown): WorkspaceContent | null {
   const r = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null
@@ -104,6 +115,7 @@ export function parseContent(id: string, raw: unknown): WorkspaceContent | null 
     link: typeof r.link === 'string' ? r.link : null,
     mediaIds: strs(r.mediaIds),
     accountIds: strs(r.accountIds),
+    tiktok: parseTikTok(r.tiktok),
     status: r.status as ContentStatus,
     createdBy: r.createdBy,
     updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : r.createdBy,
@@ -118,9 +130,14 @@ export function parseContent(id: string, raw: unknown): WorkspaceContent | null 
   }
 }
 
-/** Onayın bağlandığı özet. */
-export function contentHash(c: Pick<WorkspaceContent, 'text' | 'texts' | 'link' | 'mediaIds' | 'accountIds'>): string {
-  return createHash('sha256').update(JSON.stringify([c.text, c.link, c.mediaIds, [...c.accountIds].sort(), CUSTOMER_PUBLISH_PLATFORMS.map((p) => c.texts[p] ?? null)])).digest('hex')
+/**
+ * Onayın bağlandığı özet. TikTok bölümü yalnız içerikte varsa eklenir: TikTok'suz içeriğin
+ * özeti eskisiyle birebir aynıdır, verilmiş onaylar ve sıradaki işler geçerli kalır.
+ */
+export function contentHash(c: Pick<WorkspaceContent, 'text' | 'texts' | 'link' | 'mediaIds' | 'accountIds' | 'tiktok'>): string {
+  const chosen = Object.keys(c.tiktok).sort().map((id) => [id, ...tiktokChoicesKey(c.tiktok[id]!)])
+  const tiktok = c.texts.tiktok !== undefined || chosen.length ? [['tiktok', c.texts.tiktok ?? null, chosen]] : []
+  return createHash('sha256').update(JSON.stringify([c.text, c.link, c.mediaIds, [...c.accountIds].sort(), CUSTOMER_PUBLISH_PLATFORMS.map((p) => c.texts[p] ?? null), ...tiktok])).digest('hex')
 }
 export const approvalValid = (c: WorkspaceContent): boolean => !!c.approval && c.approval.hash === contentHash(c)
 
@@ -180,7 +197,9 @@ export async function saveContent(
   const mediaIds = [...new Set(strs(input.raw.mediaIds))].slice(0, 10)
   const accountIds = [...new Set(strs(input.raw.accountIds))].slice(0, 50)
   // Yalnız seçili hesapların platformları: görünmeyen bir metin onaya ya da yayına karışmaz.
-  const texts = Object.fromEntries(Object.entries(parseTexts(input.raw.texts)).filter(([p, t]) => t !== text && accountIds.some((a) => a.startsWith(`${p}_`)))) as PlatformTexts
+  const tiktokOpen = isTikTokCustomerPublishingEnabled()
+  const texts = Object.fromEntries(Object.entries(parseTexts(input.raw.texts)).filter(([p, t]) => (tiktokOpen || p !== 'tiktok') && t !== text && accountIds.some((a) => a.startsWith(`${p}_`)))) as PlatformTexts
+  const tiktok = tiktokOpen ? Object.fromEntries(Object.entries(parseTikTok(input.raw.tiktok)).filter(([id]) => accountIds.includes(id))) : {}
   if (Object.values(texts).some((t) => t.length > 5000)) return fail(400, 'text_too_long', 'Metin en çok 5.000 karakter olabilir')
   if (!text && !link && mediaIds.length === 0 && Object.keys(texts).length === 0) return fail(400, 'empty', 'Metin yazın ya da medya ekleyin')
   if (mediaIds.some((i) => !ID.test(i)) || accountIds.some((i) => !ID.test(i) && !/^[a-z]+_[0-9A-Za-z_-]{1,64}$/.test(i))) return fail(404, 'not_found', 'Kayıt bulunamadı')
@@ -200,6 +219,7 @@ export async function saveContent(
       link,
       mediaIds,
       accountIds,
+      tiktok,
       // Düzenlenen içerik yeniden taslaktır: eski onay yeni metne taşınmaz.
       status: 'draft' as ContentStatus,
       createdBy: prev?.createdBy ?? input.actorUid,
@@ -246,7 +266,7 @@ export async function moveContent(db: Db, input: { workspaceId: string; actorUid
   return r
 }
 
-export type PostParts = Pick<WorkspaceContent, 'text' | 'texts' | 'link'>
+export type PostParts = Pick<WorkspaceContent, 'text' | 'texts' | 'link'> & Partial<Pick<WorkspaceContent, 'tiktok'>>
 export const postKind = (c: Pick<WorkspaceContent, 'link'>, media: WorkspaceMedia[]): CustomerPostKind => (media[0] ? (media[0].contentType.startsWith('video/') ? 'video' : 'image') : c.link ? 'link' : 'text')
 const KIND_TR: Record<CustomerPostKind, string> = { text: 'yalnız metin', link: 'bağlantı', image: 'görsel', video: 'video' }
 
@@ -261,7 +281,7 @@ export function threadsLength(text: string): number {
 export function targetProblem(a: SocialAccount, c: PostParts, media: WorkspaceMedia[], now: number): string | null {
   const text = textFor(c, a.platform)
   const def = PROVIDERS[a.platform]
-  const spec = def.customerPublish
+  const spec = customerPublishSpec(a.platform, isTikTokCustomerPublishingEnabled())
   if (!spec) return def.customerPublishNote ?? `${def.name} yayını yok`
   const v = toStudioAccount(a, now)
   if (!v.publishReady) return v.connection === 'paused' ? 'Hesap duraklatılmış' : 'Hesap yayına hazır değil; yeniden bağlayın'
@@ -276,6 +296,7 @@ export function targetProblem(a: SocialAccount, c: PostParts, media: WorkspaceMe
   if (m && kind === 'image' && spec.imageRatio && m.width && m.height && (m.width / m.height < spec.imageRatio.min - 0.005 || m.width / m.height > spec.imageRatio.max + 0.005)) return `${def.name} en-boy oranı ${spec.imageRatio.label} olmalı; bu görsel ${m.width}×${m.height}`
   if ((a.platform === 'threads' ? threadsLength(text) : text.length) > spec.textMax) return `${def.name} metin sınırı ${spec.textMax.toLocaleString('tr-TR')} karakter`
   if (a.platform === 'instagram' && (text.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0) > 30) return 'Instagram en çok 30 etiket kabul eder'
+  if (a.platform === 'tiktok') return tiktokChoicesProblem(c.tiktok?.[a.id])
   if (a.platform === 'threads' && new Set([...(text.match(/https?:\/\/\S+/g) ?? []), ...(c.link ? [c.link] : [])]).size > 5) return 'Threads en çok 5 bağlantı kabul eder'
   return null
 }

@@ -113,8 +113,8 @@ export function tiktokTitle(raw: string): string {
   return t.length > TIKTOK_TITLE_MAX ? `${t.slice(0, TIKTOK_TITLE_MAX - 1).trim()}…` : t
 }
 
-/** Validate the editor's choices against the CURRENT creator info. Returns a Turkish reason or null. */
-export function settingsProblem(s: TikTokPostSettings, info: TikTokCreatorInfo, seconds: number | null): string | null {
+/** Validate the choices (everything but the title) against the CURRENT creator info. Returns a Turkish reason or null. */
+export function choicesProblem(s: TikTokPostSettings, info: TikTokCreatorInfo, seconds: number | null): string | null {
   if (!s.consent) return 'TikTok müzik kullanım onayı işaretlenmedi'
   if (s.mode === 'direct') {
     if (!s.privacyLevel || !isTikTokPrivacyLevel(s.privacyLevel)) return 'Gizlilik ayarı seçilmedi'
@@ -128,8 +128,26 @@ export function settingsProblem(s: TikTokPostSettings, info: TikTokCreatorInfo, 
   if (seconds !== null && info.maxVideoPostDurationSec !== null && seconds > info.maxVideoPostDurationSec) {
     return `Video ${Math.round(seconds)} sn; bu hesap en fazla ${info.maxVideoPostDurationSec} sn video kabul ediyor`
   }
-  if (!tiktokTitle(s.title)) return 'Başlık boş olamaz'
   return null
+}
+
+/** `choicesProblem` + the caption the news dialog requires. */
+export function settingsProblem(s: TikTokPostSettings, info: TikTokCreatorInfo, seconds: number | null): string | null {
+  return choicesProblem(s, info, seconds) ?? (tiktokTitle(s.title) ? null : 'Başlık boş olamaz')
+}
+
+/** Direct Post `post_info` from the choices; `title` is sent exactly as given. */
+export function directPostInfo(s: Omit<TikTokPostSettings, 'title' | 'mode' | 'consent'>, title: string) {
+  return {
+    title,
+    privacy_level: s.privacyLevel,
+    disable_comment: !s.allowComment,
+    disable_duet: !s.allowDuet,
+    disable_stitch: !s.allowStitch,
+    brand_content_toggle: s.commercial && s.brandedContent,
+    brand_organic_toggle: s.commercial && s.yourBrand,
+    is_aigc: s.aiGenerated,
+  }
 }
 
 /** Chunk plan per TikTok media transfer rules (≤ 64 MB single; else 10 MB chunks, remainder merged into the last). */
@@ -138,7 +156,7 @@ export function chunkPlan(size: number): { chunkSize: number; count: number } {
   return { chunkSize: CHUNK, count: Math.floor(size / CHUNK) }
 }
 
-async function downloadVideo(url: string, fetchFn: FetchFn): Promise<Buffer> {
+export async function downloadVideo(url: string, fetchFn: FetchFn): Promise<Buffer> {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(60_000) })
   if (!res.ok) throw new Error(`Video depodan okunamadı (durum ${res.status})`)
   const buf = Buffer.from(await res.arrayBuffer())
@@ -147,8 +165,40 @@ async function downloadVideo(url: string, fetchFn: FetchFn): Promise<Buffer> {
   return buf
 }
 
-function isUsableTikTokTarget(t: TikTokPublishTarget | null | undefined): t is TikTokPublishTarget {
+export function isUsableTikTokTarget(t: TikTokPublishTarget | null | undefined): t is TikTokPublishTarget {
   return !!t && t.platform === 'tiktok' && TIKTOK_OPEN_ID_RE.test(t.openId) && t.apiBase === TIKTOK_API_BASE && typeof t.accessToken === 'string' && t.accessToken.length > 0
+}
+
+/** `v_pub_file~v2-1.123…` biçimi. */
+export const TIKTOK_PUBLISH_ID_RE = /^[0-9A-Za-z_.~-]{4,64}$/
+
+/** Upload every chunk once. null = all accepted; a lost answer returns text the ledger classifies as uncertain. */
+export async function uploadVideo(uploadUrl: string, bytes: Buffer, contentType: string, log: { corr: string; account: string }, fetchFn: FetchFn): Promise<string | null> {
+  const plan = chunkPlan(bytes.length)
+  for (let i = 0; i < plan.count; i++) {
+    const start = i * plan.chunkSize
+    const end = i === plan.count - 1 ? bytes.length - 1 : start + plan.chunkSize - 1
+    let put: Response | null = null
+    try {
+      put = await fetchFn(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${bytes.length}` },
+        body: new Uint8Array(bytes.subarray(start, end + 1)),
+        signal: AbortSignal.timeout(240_000),
+      })
+    } catch {
+      put = null
+    }
+    if (!put || put.status >= 500) {
+      socialLog('error', 'tiktok', 'upload', { ...log, result: 'uncertain', chunk: i, status: put?.status ?? 0 })
+      return put ? `TikTok yükleme yanıtı belirsiz (HTTP ${put.status})` : 'TikTok yükleme yanıtı alınamadı (network)'
+    }
+    if (put.status >= 400) {
+      socialLog('error', 'tiktok', 'upload', { ...log, result: 'rejected', chunk: i, status: put.status })
+      return `TikTok videoyu reddetti (durum ${put.status})`
+    }
+  }
+  return null
 }
 
 export type TikTokStatus = 'PROCESSING_UPLOAD' | 'PROCESSING_DOWNLOAD' | 'SEND_TO_USER_INBOX' | 'PUBLISH_COMPLETE' | 'FAILED'
@@ -220,16 +270,7 @@ export async function publishTikTokVideo(
   const body =
     s.mode === 'direct'
       ? {
-          post_info: {
-            title: tiktokTitle(s.title),
-            privacy_level: s.privacyLevel,
-            disable_comment: !s.allowComment,
-            disable_duet: !s.allowDuet,
-            disable_stitch: !s.allowStitch,
-            brand_content_toggle: s.commercial && s.brandedContent,
-            brand_organic_toggle: s.commercial && s.yourBrand,
-            is_aigc: s.aiGenerated,
-          },
+          post_info: directPostInfo(s, tiktokTitle(s.title)),
           source_info,
         }
       : { source_info }
@@ -242,34 +283,13 @@ export async function publishTikTokVideo(
   }
   const publishId = init.data?.publish_id?.trim() || ''
   const uploadUrl = init.data?.upload_url?.trim() || ''
-  if (!/^[0-9A-Za-z_.~-]{4,64}$/.test(publishId) || !uploadUrl.startsWith('https://')) {
+  if (!TIKTOK_PUBLISH_ID_RE.test(publishId) || !uploadUrl.startsWith('https://')) {
     return { success: false, error: 'TikTok yükleme adresi alınamadı; video gönderilmedi' }
   }
 
   // ── 3. Upload (from here a lost answer is "uncertain") ─────────────────────
-  for (let i = 0; i < plan.count; i++) {
-    const start = i * plan.chunkSize
-    const end = i === plan.count - 1 ? bytes.length - 1 : start + plan.chunkSize - 1
-    let put: Response | null = null
-    try {
-      put = await fetchFn(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${bytes.length}` },
-        body: new Uint8Array(bytes.subarray(start, end + 1)),
-        signal: AbortSignal.timeout(240_000),
-      })
-    } catch {
-      put = null
-    }
-    if (!put || put.status >= 500) {
-      socialLog('error', 'tiktok', 'upload', { ...log, result: 'uncertain', chunk: i, status: put?.status ?? 0 })
-      return { success: false, error: put ? `TikTok yükleme yanıtı belirsiz (HTTP ${put.status})` : 'TikTok yükleme yanıtı alınamadı (network)' }
-    }
-    if (put.status >= 400) {
-      socialLog('error', 'tiktok', 'upload', { ...log, result: 'rejected', chunk: i, status: put.status })
-      return { success: false, error: `TikTok videoyu reddetti (durum ${put.status})` }
-    }
-  }
+  const uploadError = await uploadVideo(uploadUrl, bytes, 'video/mp4', log, fetchFn)
+  if (uploadError) return { success: false, error: uploadError }
 
   // ── 4. Short status poll ───────────────────────────────────────────────────
   const times = deps.pollTimes ?? 12

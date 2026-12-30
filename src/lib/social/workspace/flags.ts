@@ -10,6 +10,9 @@
  *                               workspaces.
  *   SOCIAL_WORKSPACE_PUBLISHING müşteri içeriğinin platforma GERÇEKTEN gönderilmesi
  *                               (Faz 03.1). Diğer bayraklar açık olsa da ayrıca açılmalıdır.
+ *   SOCIAL_TIKTOK_CUSTOMER_PUBLISHING müşteri alanlarında TikTok'a video. TikTok uygulaması
+ *                               incelemeden geçene kadar KAPALI kalır; tek başına yayın açmaz,
+ *                               yukarıdaki yayın bayrakları da gerekir.
  *   SOCIAL_REVIEWER_ACCESS      yalnız izin listesindeki inceleyici (bkz. reviewerGate.ts).
  *                               Diğer bayraklar kapalıyken de çalışır; onları açmaz.
  */
@@ -27,6 +30,11 @@ export function isWorkspaceOnboardingEnabled(): boolean {
 
 export function isWorkspacePublishingEnabled(): boolean {
   return isWorkspacesEnabled() && on(process.env.SOCIAL_WORKSPACE_PUBLISHING)
+}
+
+/** Kapalıyken TikTok müşteri panelinde bugünkü gibi yalnız bağlanabilir, yayınlanamaz. */
+export function isTikTokCustomerPublishingEnabled(): boolean {
+  return isWorkspacesEnabled() && on(process.env.SOCIAL_TIKTOK_CUSTOMER_PUBLISHING)
 }
 
 /** Social Studio yolu var mı? Kimin gireceğini requireWorkspace ve kapı belirler. */

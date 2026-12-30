@@ -156,7 +156,7 @@ export async function preflightTargets(targets: PublishTargets, mode: ComposerMo
   return { ok: true }
 }
 
-async function formatProblem(accountId: string, platform: TargetablePlatform, mode: ComposerMode): Promise<string | null> {
+async function formatProblem(accountId: string, platform: SocialAccountPlatform, mode: ComposerMode): Promise<string | null> {
   const loaded = await loadSocialAccount(accountId)
   if (loaded.state !== 'ok') return 'not_found'
   const supported = formatsForMode(loaded.account, mode)
@@ -185,7 +185,8 @@ export interface PublishAttempt {
 
 export async function publishToTarget(input: {
   newsId: string
-  platform: TargetablePlatform
+  /** TikTok yalnız müşteri yayınında: haber akışında kendi penceresi vardır ve buradan geçmez. */
+  platform: TargetablePlatform | 'tiktok'
   format: AutomationFormat
   mode: ComposerMode
   accountId: string
@@ -247,7 +248,8 @@ export async function publishToTarget(input: {
 
   // Re-check at publish time — status, permission, expiry and format may have changed.
   const resolved = await resolvePublishTarget(input.accountId, { expectedPlatform: input.platform, now: now() })
-  const formatErr = resolved.ok ? await formatProblem(input.accountId, input.platform, input.mode) : null
+  // Müşteri TikTok'unun türünü Provider Registry denetler; haber tablosu TikTok'u bilerek listelemez.
+  const formatErr = resolved.ok && !(input.workspace && input.platform === 'tiktok') ? await formatProblem(input.accountId, input.platform, input.mode) : null
   if (!resolved.ok || formatErr) {
     const code: string = !resolved.ok ? (resolved.code as ResolveTargetErrorCode) : formatErr!
     await finishPublish({ recordId: claim.recordId, attemptId: claim.attemptId, status: 'failed', externalPostId: null, errorCode: code, actorUid: input.actorUid, now: now() })
