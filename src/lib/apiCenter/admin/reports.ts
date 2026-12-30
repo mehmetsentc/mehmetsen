@@ -8,6 +8,7 @@ import {
 import { isR2Configured } from '@/lib/storage'
 import { apiCenterFlags, isAutoRoutingEnabled, isPaidRoutingEnabled } from '../flags'
 import { legacyInventory } from '../legacyInventory'
+import { hiddenProviders } from './retired'
 import { evaluateAlerts } from '../maintenance'
 import { rankCandidates } from '../router'
 import * as store from '../store'
@@ -90,8 +91,8 @@ export const reportHandlers: Handler[] = [
       const today = todayTr()
       const month = today.slice(0, 7)
       const live = sql`NOT is_test`
-      const [providers, accounts, creds, models, policies, balances, settings, services, openAlerts, t, m, all, byProvider, byService, units, costs, last, openEvents] = await Promise.all([
-        db.select().from(apiProviders), db.select().from(apiProviderAccounts), db.select(credentialColumns).from(apiCredentials), db.select({ providerId: apiModels.providerId, freeStatus: apiModels.freeStatus }).from(apiModels),
+      const [everyProvider, hidden, accounts, creds, models, everyPolicy, balances, settings, services, openAlerts, t, m, all, byProvider, byService, units, costs, last, openEvents] = await Promise.all([
+        db.select().from(apiProviders), hiddenProviders(), db.select().from(apiProviderAccounts), db.select(credentialColumns).from(apiCredentials), db.select({ providerId: apiModels.providerId, freeStatus: apiModels.freeStatus }).from(apiModels),
         db.select().from(apiQuotaPolicies).where(eq(apiQuotaPolicies.enabled, true)), db.select().from(apiCreditBalances).orderBy(desc(apiCreditBalances.observedAt)).limit(300), store.getSettings(),
         db.select({ id: apiConnectedServices.id, name: apiConnectedServices.name }).from(apiConnectedServices), store.openAlertCount(),
         store.rows<Sums>(sql`SELECT ${sums} FROM api_usage_daily WHERE ${live} AND day = ${today}::date`), store.rows<Sums>(sql`SELECT ${sums} FROM api_usage_daily WHERE ${live} AND to_char(day,'YYYY-MM') = ${month}`), store.rows<Sums>(sql`SELECT ${sums} FROM api_usage_daily WHERE ${live}`),
@@ -102,6 +103,8 @@ export const reportHandlers: Handler[] = [
         store.rows<{ provider_id: string; created_at: string }>(sql`SELECT provider_id, created_at FROM api_usage_events WHERE provider_id IS NOT NULL AND status NOT IN ('DENIED','CACHE_HIT') ORDER BY created_at DESC LIMIT 1`),
         store.rows<{ status: string; n: number }>(sql`SELECT status, count(*)::int AS n FROM api_usage_events WHERE status IN ('RESERVED','UNCERTAIN') GROUP BY 1`),
       ])
+      const providers = everyProvider.filter((p) => !hidden.has(p.id))
+      const policies = everyPolicy.filter((p) => !p.providerId || !hidden.has(p.providerId))
       const states = await store.quotaStates(policies)
       const acc = (id: string) => accounts.filter((a) => a.providerId === id)
       const active = providers.filter((p) => p.enabled && acc(p.id).some((a) => a.enabled && creds.some((c) => c.accountId === a.id && c.status === 'ACTIVE')))
@@ -109,7 +112,7 @@ export const reportHandlers: Handler[] = [
       const free = providers.filter((p) => models.some((x) => x.providerId === p.id && ['FREE', 'FREE_QUOTA', 'CREDIT'].includes(x.freeStatus)))
       const measuredCount = (v: number, total: number): Measured => (total > 0 ? { value: v, state: 'MEASURED' } : none)
       const any = calls(all[0]) + (all[0]?.denied ?? 0) + (all[0]?.cache_hits ?? 0)
-      const name = (id: string) => providers.find((p) => p.id === id)?.name ?? id
+      const name = (id: string) => everyProvider.find((p) => p.id === id)?.name ?? id
       const latest = new Map<string, (typeof balances)[number]>()
       for (const b of balances) if (!latest.has(`${b.accountId}:${b.kind}:${b.unit}`)) latest.set(`${b.accountId}:${b.kind}:${b.unit}`, b)
       const stale = (d: Date) => Date.now() - d.getTime() > settings.staleAfterHours * 3_600_000

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { serviceState, type StateInput } from './serviceState'
 import { looksSensitive } from './privacy'
-import { providerFacts, SECTIONS, VIDEO_MATRIX } from './providerCatalog'
+import { providerFacts, RETIRED_PROVIDERS, SECTIONS, VIDEO_MATRIX } from './providerCatalog'
 import { catalogProvider } from './catalog'
 
 const ok: StateInput = { installed: true, hasKey: true, keyInvalid: false, keyExpired: false, enabled: true, verified: true, lastStatus: 'OK', circuitOpen: false, freeStatuses: ['FREE_QUOTA'], allowances: [{ verified: true, exhausted: false, expired: false, money: false }], paidApproved: false }
@@ -40,6 +40,11 @@ describe('sağlayıcı kataloğu', () => {
       expect(f.after.length, f.id).toBeGreaterThan(3)
       for (const u of [f.signupUrl, f.keyUrl, f.docsUrl, f.pricingUrl]) if (u && !u.startsWith('/')) expect(u, f.id).toMatch(/^https:\/\//)
     }
+  })
+  it('kaldırılan servislerin hepsi gerçek kayıt; ücretsiz hakkı olan yalnız Pexels ve Alibaba', () => {
+    const gone = facts.filter((f) => RETIRED_PROVIDERS.has(f.id))
+    expect(gone).toHaveLength(RETIRED_PROVIDERS.size)
+    expect(gone.filter((f) => f.freeKind !== 'PAID').map((f) => f.id).sort()).toEqual(['alibaba-model-studio', 'pexels'])
   })
   it('video tablosu bilinmeyen fiyatı uydurmaz', () => {
     expect(VIDEO_MATRIX.length).toBeGreaterThan(8)

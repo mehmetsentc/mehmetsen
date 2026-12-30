@@ -540,13 +540,35 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
 
   it('panel: anahtarsız servis hazır görünmez, anahtar dönmez; anahtarsız kaynak bağlanır ve lisansıyla arar', async () => {
     const list = await services()
-    expect(list.length).toBeGreaterThan(30)
+    expect(list).toHaveLength(20)
     expect(list.filter((s) => !s.keyHint && !s.external && s.state.startsWith('READY')).map((s) => s.id)).toEqual([])
     await connect('wikimedia-commons')
     upstream = (r) => (r.url.includes('wikimedia') && r.url.includes('api.php') ? json({ query: { pages: [{ pageid: 9, title: 'File:Liman.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/l.jpg', thumburl: 'https://upload.wikimedia.org/t.jpg', width: 1200, height: 800, mime: 'image/jpeg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Liman.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' }, Artist: { value: '<a href="x">Ayşe</a>' } } }] }] } }) : file(photo))
     const { searchStock } = await import('./media')
     const [hit] = await searchStock({ q: 'liman', kind: 'image', orientation: 'all', source: 'wikimedia-commons' })
     expect(hit).toMatchObject({ license: 'CC BY-SA 4.0', author: 'Ayşe', attribution: 'Ayşe · CC BY-SA 4.0 · Wikimedia Commons' })
+  })
+
+  it('kaldırılan servis panelin hiçbir listesinde yok; anahtarı varsa görünür, iptal edilince yine kalkar', async () => {
+    const { RETIRED_PROVIDERS } = await import('./providerCatalog')
+    const paths = ['catalog', 'providers', 'ai-services', 'media', 'models', 'quotas', 'balances', 'routing', 'credentials']
+    const found = async () => {
+      const ids = new Set<string>()
+      for (const p of paths) for (const [k, v] of Object.entries(await must('GET', p))) {
+        if (Array.isArray(v)) for (const x of v as Doc[]) for (const id of [x.id, x.providerId, x.provider]) if (typeof id === 'string' && RETIRED_PROVIDERS.has(id)) ids.add(`${p}.${k}:${id}`)
+      }
+      return [...ids]
+    }
+    await must('POST', 'catalog/install', { ids: ['openai', 'groq'] })
+    expect(await found()).toEqual([])
+    expect((await must('GET', 'overview')).providers.total).toBe(1)
+    await connect('openai')
+    expect(await found()).toEqual(expect.arrayContaining(['credentials.accounts:openai', 'providers.providers:openai', 'ai-services.services:openai']))
+    const [c] = await q('select id from api_credentials')
+    await must('POST', `credentials/${c.id}/revoke`, {})
+    expect(await found()).toEqual([])
+    expect((await must('GET', 'credentials')).credentials).toEqual([])
+    expect((await must('GET', 'providers')).providers.map((p: Doc) => p.id)).toEqual(['groq'])
   })
 
   it('Radar: söz kalkınca bir kez uyarır, okunamayan sayfayı saymaz; panel ucu durumu verir', async () => {
@@ -563,7 +585,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(a).toHaveLength(RADAR_WATCHES.length)
     expect(a.every((x: Doc) => Number(x.n) === 1)).toBe(true)
     const m = await must('GET', 'media')
-    expect(m.services).toHaveLength(9)
+    expect(m.services).toHaveLength(8)
     expect(m.radar.items[0].state).toBe('gone')
   })
 })

@@ -13,6 +13,7 @@ import { aiServiceHandlers } from './aiServices'
 import { mediaHandlers } from './media'
 import { providerHandlers } from './providers'
 import { reportHandlers } from './reports'
+import { hiddenProviders, withoutHidden } from './retired'
 import type { Handler } from './shared'
 import { vaultHandlers } from './vault'
 
@@ -68,7 +69,8 @@ export async function dispatch(request: Request, segments: string[]) {
         return respond({ error: 'Geçersiz JSON', code: 'INVALID_REQUEST' }, 400)
       }
     }
-    return respond(await handler.run({ params, query: new URL(request.url).searchParams, body, ctx }))
+    const result = await handler.run({ params, query: new URL(request.url).searchParams, body, ctx })
+    return respond(handler.method === 'GET' && !params.length ? withoutHidden(result, await hiddenProviders()) : result)
   } catch (e) {
     return errorResponse(e, where)
   }

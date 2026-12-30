@@ -212,9 +212,7 @@ export const RADAR_WATCHES: RadarWatch[] = [
   { id: 'zhipu-image', name: 'Zhipu CogView-3-Flash', offer: 'Ücretsiz görsel modeli', url: 'https://docs.bigmodel.cn/cn/guide/models/free/cogview-3-flash.md', phrase: '免费', providerId: 'zhipu-bigmodel', applyUrl: 'https://open.bigmodel.cn/login' },
   { id: 'zhipu-video', name: 'Zhipu CogVideoX-Flash', offer: 'Ücretsiz video modeli', url: 'https://docs.bigmodel.cn/cn/guide/models/free/cogvideox-flash.md', phrase: '免费', providerId: 'zhipu-bigmodel', applyUrl: 'https://open.bigmodel.cn/login' },
   { id: 'cloudflare', name: 'Cloudflare Workers AI', offer: 'Günde 10.000 neuron', url: 'https://developers.cloudflare.com/workers-ai/platform/pricing/index.md', phrase: '10,000 Neurons per day at no charge', providerId: 'cloudflare-workers-ai', applyUrl: 'https://dash.cloudflare.com' },
-  { id: 'alibaba', name: 'Alibaba Model Studio', offer: '90 günlük yeni kullanıcı hakkı', url: 'https://www.alibabacloud.com/help/en/model-studio/new-free-quota', phrase: 'valid for 90 days', providerId: 'alibaba-model-studio', applyUrl: 'https://modelstudio.console.alibabacloud.com/' },
   { id: 'runware', name: 'Runware', offer: 'İş e-postasıyla 2 $ kredi', url: 'https://runware.ai/pricing', phrase: '$2 in free credits', providerId: 'runware', applyUrl: 'https://my.runware.ai/signup' },
   { id: 'runware-startup', name: 'Runware Startup', offer: 'Başvuruyla ücretsiz kredi', url: 'https://runware.ai/startup-program', phrase: 'Startup Program for free credits', applyUrl: 'https://runware.ai/startup-program' },
   { id: 'aws-activate', name: 'AWS Activate', offer: 'Girişim kredisi (PixVerse teklifinin kapısı)', url: 'https://aws.amazon.com/startups/credits/', phrase: 'AWS Activate Credits', applyUrl: 'https://aws.amazon.com/startups/credits/' },
-  { id: 'fal-startup', name: 'fal.ai Startup', offer: 'Koşullu girişim kredisi', url: 'https://fal.ai/startups', phrase: 'Startup Program', applyUrl: 'https://fal.ai/startups' },
 ]

@@ -286,6 +286,13 @@ export const providerFacts = (provider: (id: string) => CatalogProvider | undefi
   const site = c?.links.console ?? c?.links.docs ?? ''
   return { ...d, name: d.name ?? c?.name ?? d.id, signupUrl: d.signupUrl ?? site, keyUrl: d.keyUrl ?? site, pricingUrl: d.pricingUrl ?? c?.links.pricing ?? site, docsUrl: d.docsUrl ?? c?.links.docs ?? site, checkedAt: PROVIDERS_CHECKED_AT }
 })
+/**
+ * Panelde gösterilmeyen servisler (kullanıcı kararı, 30 Ara 2026): ücretsiz hakkı yok, yeni anahtar vermiyor ya da hesap erişimi reddediliyor.
+ * Bağdaştırıcıları durur; geri getirmek için kimliği buradan silmek yeter. Geçerli anahtarı olan servis hiçbir zaman gizlenmez.
+ */
+export const RETIRED_PROVIDERS: ReadonlySet<string> = new Set([
+  'openai', 'deepseek', 'mistral', 'black-forest-labs', 'recraft', 'fal', 'replicate', 'runway', 'google-vertex', 'luma', 'suno', 'pexels', 'alibaba-model-studio',
+])
 export const trainingOf = (id: string): Training => drafts.find((d) => d.id === id)?.training ?? 'UNKNOWN'
 export const sharesBilling = (id: string) => Boolean(drafts.find((d) => d.id === id)?.sharedBilling)
 
