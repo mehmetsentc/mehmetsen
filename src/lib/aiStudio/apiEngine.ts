@@ -9,8 +9,9 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { mediaEngineOn, pollMedia, quotePaid, startMedia, type MediaOutcome, type MediaRequest } from '@/lib/apiCenter/media'
 import type { UpstreamError } from '@/lib/apiCenter/types'
 import { beginWork, isDraining } from '@/lib/jobs/drain'
+import { serviceKind } from './freeCapacity'
 import { paidCalls, paidKind, usdText } from './paid'
-import { IMAGE_SIZES, type AiJob, type AiJobApiState, type AiJobInput, type AiJobOutput, type AiJobType } from './model'
+import { IMAGE_SIZES, isVideoPath, type AiJob, type AiJobApiState, type AiJobInput, type AiJobOutput, type AiJobType } from './model'
 import { attachBroll, bucket, clearWork, createJob, jobsCol, outputPlan, readUrl } from './store'
 
 const SECOND = 1000
@@ -147,7 +148,7 @@ export async function failOrRetry(j: AiJob, provider: string, code: UpstreamErro
 
 export async function notDone(j: AiJob, r: Exclude<MediaOutcome, { kind: 'file' | 'task' | 'segments' }>): Promise<void> {
   if (j.input.paid && r.kind !== 'failed') return fail(j, paidProblem(r.reason))
-  if (r.kind === 'none') return fail(j, NO_SERVICE)
+  if (r.kind === 'none') return fail(j, j.input.provider ? 'Seçtiğiniz servis bu işi üretemiyor. Başka bir servis ya da «Otomatik»i seçip yeniden deneyin.' : NO_SERVICE)
   if (r.kind === 'failed') return failOrRetry(j, r.provider, r.code)
   if (Date.now() - j.createdAt > MAX_WAIT) return fail(j, 'Ücretsiz hak iki hafta içinde açılmadı.')
   return patch(j, { status: 'bekliyor', message: waitMessage(r.reason, r.until), api: { ...release, nextAt: r.until } })
@@ -162,6 +163,10 @@ export async function finish(j: AiJob): Promise<void> {
   await attachBroll(j, j.outputs)
   if (isStepJob(j.type)) await clearWork(j)
 }
+
+/** Seçilen servis yalnız seçildiği adımda geçerlidir (ör. filmde video); öbür adımlar kendi servisinde üretilir. */
+export const pickedProvider = (j: Pick<AiJob, 'type' | 'input'>, kind: MediaRequest['kind']): { provider?: string } =>
+  j.input.provider && serviceKind(j.type, { sourceIsVideo: isVideoPath(j.input.sourcePath ?? ''), sfx: j.input.musicKind === 'efekt' }) === kind ? { provider: j.input.provider } : {}
 
 type Request = Omit<MediaRequest, 'requestId' | 'attempt' | 'taskId'>
 /** Görsel işleri saniyeler sürer: yanıt aynı turda beklenir. Öbürleri bir sonraki yoklamaya kalır. */
@@ -185,7 +190,7 @@ export async function produce(j: AiJob, req: Request | (() => Promise<Request>),
       maxUsd = price.usd
     }
     await patch(j, { api: { tries: j.api!.tries + 1, lockUntil: Date.now() + LOCK, ...(paid ? { spent: (j.api!.spent ?? 0) + maxUsd } : {}) } })
-    const r = await startMedia({ ...q, requestId: j.id, attempt: j.api!.tries, taskId: randomUUID(), ...(paid ? { paid: { ...paid, maxUsd } } : {}) })
+    const r = await startMedia({ ...q, requestId: j.id, attempt: j.api!.tries, taskId: randomUUID(), ...(paid ? { paid: { ...paid, maxUsd } } : pickedProvider(j, q.kind)) })
     if (r.kind === 'file') { await patch(j, { api: { made: { provider: r.provider, model: r.model, license: r.license } } }); return { bytes: r.bytes, provider: r.provider } }
     if (r.kind === 'segments') { await failOrRetry(j, r.provider, 'PROVIDER_ERROR'); return null }
     if (r.kind !== 'task') { await notDone(j, r); return null }
@@ -244,7 +249,7 @@ async function runVideo(j: AiJob, prompt: string): Promise<void> {
 }
 
 /** Ses, sahne sahne video, avatar, sunum, skeç, uzun video ve çeviri: yarıda kalırsa kaldığı parçadan sürer. */
-const STEP_JOBS: readonly AiJobType[] = ['tts', 'avatar', 'film', 'uzun', 'sunum', 'skec', 'ceviri']
+const STEP_JOBS: readonly AiJobType[] = ['tts', 'avatar', 'film', 'uzun', 'sunum', 'skec', 'ceviri', 'yazi']
 export const isStepJob = (t: AiJobType) => STEP_JOBS.includes(t)
 /** İletisi editöre olduğu gibi gösterilir; yeniden denemekle düzelmez. */
 export class StudioError extends Error {}

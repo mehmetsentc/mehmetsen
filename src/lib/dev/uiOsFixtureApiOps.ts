@@ -1035,6 +1035,46 @@ const AI_EDITORS: AiEditorDocument[] = [
 const AGENT_DETAIL = /^\/api\/admin\/newsroom-agents\/[^/]+$/
 const KURGU_PROJECT = /^\/api\/admin\/video\/projects\/[^/]+$/
 
+/* AI Stüdyo: servisler, haklar ve işler örnektir; görseller stüdyonun kapak görselleridir. */
+const aiKind = (...providers: Array<[id: string, name: string, ready: boolean, reason: string | null, model: string, left: number, limit: number, metric: string]>) => ({
+  ready: providers.some((p) => p[2] || p[3] === 'QUOTA_EXHAUSTED'),
+  reason: null,
+  providers: providers.map(([id, name, ready, reason, model, remaining, limit, metric]) => ({ id, name, ready, reason, models: [model], quotas: [{ metric, period: 'DAY', limit, remaining }] })),
+})
+const aiJob = (id: string, type: string, title: string, minutes: number, outputs: Array<[path: string, kind: string, url: string]>, extra: Record<string, unknown> = {}) => ({
+  id, type, title, status: 'hazir', progress: 1, message: null, error: null, createdAt: T0 - minutes * 60_000, createdBy: 'fixture', gpuSeconds: 0, madeBy: 'Örnek servis', input: { text: title },
+  outputs: outputs.map(([path, kind]) => ({ path, kind, contentType: '' })), urls: outputs.map((o) => o[2]), ...extra,
+})
+const CLIP = '/reels/kartlar/gundem.mp4'
+const kapak = (n: string) => `/media-studio/kapak/studyo-${n}.jpg`
+const AI_STUDIO = {
+  configured: false, gpu: null, stopped: null, balance: null, presenterUrl: null, voices: [],
+  avatars: [{ id: 'selin', name: 'Selin', look: 'Lacivert ceket', gender: 'kadin', url: kapak('avatar') }, { id: 'mert', name: 'Mert', look: 'Gri takım', gender: 'erkek', url: kapak('sunum') }],
+  characters: [],
+  skecCast: [{ id: 'a', name: 'Kemal Usta', look: 'mechanic', seed: 1, voiceId: null, tone: 'normal', preset: true }, { id: 'b', name: 'Nermin Teyze', look: 'neighbour', seed: 2, voiceId: null, tone: 'normal', preset: true }],
+  freeEngine: {
+    on: true, stock: true, voice: true, stockSources: [{ id: 'openverse', name: 'Openverse' }], paid: [],
+    image: aiKind(['cloudflare-workers-ai', 'Cloudflare', true, null, 'FLUX.2 klein 4B', 8200, 10000, 'NEURON'], ['agnes', 'Agnes AI', true, null, 'Image 2.5 Flash', 40, 50, 'IMAGE'], ['runware', 'Runware', false, 'QUOTA_EXHAUSTED', 'FLUX schnell', 0, 2, 'USD']),
+    video: aiKind(['agnes', 'Agnes AI', true, null, 'Video 2.5 Flash', 6, 10, 'REQUEST'], ['pixverse', 'PixVerse', true, null, 'v5', 3000, 3000, 'CREDIT']),
+    avatar: aiKind(), music: aiKind(['deapi', 'deAPI', true, null, 'ACE-Step', 4.8, 5, 'USD']), sfx: aiKind(), stt: aiKind(['groq', 'Groq', true, null, 'Whisper Large v3', 28800, 28800, 'AUDIO_SECOND']),
+    upscaleImage: aiKind(['deapi', 'deAPI', true, null, 'RealESRGAN', 4.8, 5, 'USD']), upscaleVideo: aiKind(),
+  },
+  jobs: [
+    aiJob('j1', 'tts', 'Akşam bülteni açılışı', 12, [['o/ses.mp3', 'audio', CLIP]]),
+    aiJob('j2', 'tts', 'Hava durumu, hafta sonu', 48, [['o/ses.mp3', 'audio', CLIP]]),
+    aiJob('j3', 'muzik', 'Gece vapuru', 90, [['o/m.mp3', 'audio', CLIP]], { input: { text: 'sakin piyano', lyrics: 'x', musicKind: 'muzik' } }),
+    aiJob('j4', 'image', 'Sahilde deniz feneri', 100, ['metg', 'ses', 'film'].map((n, i) => [`o/${i}.jpg`, 'image', kapak(n)] as [string, string, string]), { input: { text: 'x', size: 'yatay' } }),
+    aiJob('j5', 'image', 'Eski çarşı', 130, ['skec', 'yuz'].map((n, i) => [`o/${i}.jpg`, 'image', kapak(n)] as [string, string, string]), { input: { text: 'x', size: 'dikey' } }),
+    aiJob('j6', 'image', 'Kare kapak', 150, [['o/0.jpg', 'image', kapak('klon')]], { input: { text: 'x', size: 'kare' } }),
+    aiJob('j7', 'kalite', 'Büyütülmüş liman görseli', 160, [['o/0.jpg', 'image', kapak('kalite')]]),
+    aiJob('j8', 'kalite', 'Büyütülmüş meydan görseli', 190, [['o/0.jpg', 'image', kapak('metv')]]),
+    aiJob('j11', 'video', 'Kıyıda dalgalar', 200, [['o/v.mp4', 'video', CLIP]], { input: { text: 'x', videoSize: 'dikey' } }),
+    aiJob('j12', 'video', 'Şehir ışıkları', 220, [['o/v.mp4', 'video', '/reels/kartlar/yerel.mp4']], { input: { text: 'x', videoSize: 'dikey' } }),
+    aiJob('j9', 'video', 'Boğazda gün doğumu', 1, [], { status: 'uretiliyor', progress: 0.42, urls: [] }),
+    aiJob('j10', 'yazi', 'Basın toplantısı kaydı', 30, [['o/metin.txt', 'text', 'data:text/plain;charset=utf-8,Belediye%20ba%C5%9Fkan%C4%B1%20toplant%C4%B1da%20konu%C5%9Ftu.'], ['o/altyazi.srt', 'text', 'data:text/plain,1']]),
+  ],
+}
+
 export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
   // Medya Merkezi · Kurgu
   { method: 'GET', path: '/api/admin/video/projects', note: 'Kurgu projeleri → /admin/video (Ana sayfa, Projeler)', respond: () => ({ json: { projects: EDIT_PROJECTS } }) },
@@ -1104,7 +1144,7 @@ export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
       return { json: { sets: [set('global__default', 'global', 'Genel talimat (fikstür)', 'default'), set('department__spor', 'department', 'Spor masası (fikstür)', 'spor')] } }
     },
   },
-  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu — GPU kapalı, iş ve ön ayar yok', respond: () => ({ json: { configured: false, gpu: null, stopped: null, jobs: [], balance: null, presenterUrl: null, avatars: [], voices: [] } }) },
+  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu — ücretsiz motor açık, ekran kartı yok, örnek işler', respond: () => ({ json: AI_STUDIO }) },
   ...blockWrites('/api/admin/ai-studio', 'AI Stüdyo üretimi (GPU)'),
 
   // Görev Merkezi

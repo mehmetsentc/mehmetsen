@@ -55,7 +55,7 @@ export type MediaOutcome =
   | { kind: 'failed'; code: UpstreamError; provider: string }
 /** Kullanıcının tek iş için onayladığı ücretli servis, model ve azami tutar. */
 export type PaidChoice = { provider: string; model: string; maxUsd: number }
-export type MediaRequest = Omit<MediaInput, 'model'> & { kind: MediaKind; requestId: string; attempt: number; paid?: PaidChoice }
+export type MediaRequest = Omit<MediaInput, 'model'> & { kind: MediaKind; requestId: string; attempt: number; paid?: PaidChoice; /** Kullanıcının seçtiği ücretsiz servis: yalnız o denenir, hakkı biterse beklenir. */ provider?: string }
 
 const CONFIG = { mode: 'FREE_FIRST_WITHIN_FREE_POOL' as const, providerOrder: [], allowVoiceChange: false, autoRouting: true, paidRouting: false }
 const PAID_CONFIG = { ...CONFIG, mode: 'MANUAL_PROVIDER' as const, paidRouting: true }
@@ -70,10 +70,11 @@ export async function mediaSnapshot(environment: ApiEnvironment, operation: Medi
   return { ...s, accounts: s.accounts.map((a) => ({ ...a, automaticUse: a.config.media === MEDIA_ON })) }
 }
 
-function rank(s: Snapshot, environment: ApiEnvironment, kind: MediaKind, input: Omit<MediaInput, 'model'>, paid?: Omit<PaidChoice, 'maxUsd'> & { maxUsd?: number }) {
+function rank(s: Snapshot, environment: ApiEnvironment, kind: MediaKind, input: Omit<MediaInput, 'model'>, paid?: Omit<PaidChoice, 'maxUsd'> & { maxUsd?: number }, only?: string) {
   const adapterOf = (providerId: string) => getMediaAdapter(s.providers.find((p) => p.id === providerId)?.adapterId)
   // Ölçüyü ya da başlangıç resmini desteklemeyen model aday bile olmaz.
   const models = s.models.filter((m) => {
+    if (only && m.providerId !== only) return false
     const a = adapterOf(m.providerId)
     return !a?.fits || a.fits({ ...input, model: m.modelId })
   })
@@ -181,7 +182,7 @@ export async function startMedia(req: MediaRequest): Promise<MediaOutcome> {
   const [snapshot, settings] = await Promise.all([mediaSnapshot(environment, operation), store.getSettings()])
   const input: Omit<MediaInput, 'model'> = { prompt: req.prompt, width: req.width, height: req.height, seconds: isPicture(req.kind) ? 0 : req.seconds, image: req.image, taskId: req.taskId, upload: req.upload, lyrics: req.lyrics, language: req.language }
   if (req.paid && !isPaidRoutingEnabled()) return { kind: 'none', reason: 'PAID_FORBIDDEN' }
-  const { eligible, rejected } = rank(snapshot, environment, req.kind, input, req.paid)
+  const { eligible, rejected } = rank(snapshot, environment, req.kind, input, req.paid, req.paid ? undefined : req.provider)
   let last: { code: UpstreamError; provider: string } | null = null
   let calls = 0
   const failed = new Set<string>()

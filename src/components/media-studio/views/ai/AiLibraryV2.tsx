@@ -1,22 +1,22 @@
 'use client'
 
-/** AI üretimleri — dosya yöneticisi görünümü, araç ekranındaki «son sonuçlar» ve katalogdaki şerit. İşlemler AiLibrary.tsx'te. */
+/** AI üretimleri — dosya yöneticisi görünümü, ve araç ekranındaki sonuç alanı. İşlemler AiLibrary.tsx'te. */
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, Copy, Download, Folder, FolderInput, FolderPlus, Image as ImageIcon, Inbox, LayoutGrid, Layers, List, Music, Pencil, Play, RefreshCw, Repeat, Settings2, Share2, Sparkles, Trash2, Wand2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AI_JOB_SORTS, AI_LIBRARY_CATS, formatDuration, isLiveJob, isQueuedJob, isRunningJob, type AiJob, type AiJobSort, type AiJobStatus, type AiJobType, type AiLibraryCat } from '@/lib/aiStudio/model'
 import { colorOf, newFolderId, type FolderColor, type FolderOp, type FolderState } from '@/lib/media/projectFolders'
-import { Button, Drawer, EmptyState, Field, Note, OverflowMenu, Panel, Pill, Progress, SearchInput, Segmented, type MenuItem, type Tone } from '../../ui'
+import { Button, Drawer, EmptyState, Field, Note, OverflowMenu, Pill, Progress, SearchInput, Segmented, type MenuItem, type Tone } from '../../ui'
 import { dateTr } from '../taskMeta'
 import { ColorRow } from './bits'
-import { AI_TOOLS } from './tools'
+import { ResultStage } from './ResultStage'
+import { AI_TOOLS, stageTypes, type Screen } from './tools'
 
 type Job = AiJob & { urls: string[] }
 type Set_<T> = Dispatch<SetStateAction<T>>
 export interface AiLibraryCtl {
-  mode: 'full' | 'recent' | 'strip'
-  type?: AiJobType
-  openLibrary?: () => void
+  mode: 'full' | 'stage'
+  screen?: Screen
   jobs: Job[]
   list: Job[]
   counts: Record<string, number>
@@ -100,7 +100,7 @@ export function AiLibraryV2(c: AiLibraryCtl) {
       o.kind === 'image' ? { label: `Filmde karakter yap${n}`, icon: Wand2, onSelect: pick(() => c.reuse('film', o, url)) } : null,
       o.kind === 'video' ? { label: `Görünümünü değiştir${n}`, icon: Repeat, onSelect: pick(() => c.reuse('v2v', o, url)) } : null,
       media ? { label: `Kaliteyi artır${n}`, icon: Sparkles, onSelect: pick(() => c.reuse('kalite', o, url)) } : null,
-      { label: o.kind === 'text' ? (o.path.endsWith('.srt') ? 'Altyazıyı indir' : 'Açıklamayı indir') : `İndir${n}`, icon: Download, onSelect: () => void window.open(url, '_blank', 'noopener') },
+      { label: o.kind === 'text' ? (o.path.endsWith('.srt') ? 'Altyazıyı indir' : o.path.endsWith('metin.txt') ? 'Metni indir' : 'Açıklamayı indir') : `İndir${n}`, icon: Download, onSelect: () => void window.open(url, '_blank', 'noopener') },
       o.kind !== 'text' ? { label: `Bağlantıyı kopyala${n}`, icon: Copy, onSelect: () => void c.copyLink(url) } : null,
     ].filter((x): x is Exclude<typeof x, null> => x !== null)
   }
@@ -179,11 +179,11 @@ export function AiLibraryV2(c: AiLibraryCtl) {
     </>
   )
 
-  const card = (j: Job, selectable = true) => (
+  const card = (j: Job) => (
     <li key={j.id} data-interactive="" data-selected={c.sel.has(j.id) || undefined} className="st-tile group relative rounded-xl">
       <button type="button" onClick={() => open({ t: 'open', id: j.id })} aria-label={`${c.titleOf(j)} aç`} className="block w-full"><JobThumb j={j} className="aspect-[4/3] w-full" /></button>
       {isRunningJob(j.status) ? <span className="absolute inset-x-0 bottom-0"><Progress value={j.progress * 100} label="Üretim ilerlemesi" /></span> : null}
-      {selectable ? <span className={cn('absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-md bg-[rgb(var(--color-card))] shadow', !c.sel.size && 'opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-100')}>{check(j)}</span> : null}
+      <span className={cn('absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-md bg-[rgb(var(--color-card))] shadow', !c.sel.size && 'opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-100')}>{check(j)}</span>
       <div className="p-3">
         <div className="flex items-start gap-1">
           <button type="button" onClick={() => open({ t: 'open', id: j.id })} className="st-h3 min-w-0 flex-1 text-left hover:underline"><span className="line-clamp-2">{c.titleOf(j)}</span></button>
@@ -195,37 +195,11 @@ export function AiLibraryV2(c: AiLibraryCtl) {
     </li>
   )
 
-  if (c.mode === 'strip') {
-    const jobs = [...c.jobs].sort((a, b) => Number(live(b)) - Number(live(a)) || b.createdAt - a.createdAt).slice(0, 5)
-    return (
-      <section aria-label="Son üretimler">
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="st-h2">Son üretimler</h2>{c.jobs.length ? <button type="button" onClick={c.openLibrary} className="st-link text-[14px]">Tümünü gör ({c.jobs.length})</button> : null}</div>
-        {jobs.length ? <ul className="grid grid-cols-2 gap-4 max-sm:gap-3 md:grid-cols-3 xl:grid-cols-5">{jobs.map((j) => card(j, false))}</ul> : <div className="st-panel"><EmptyState compact icon={Sparkles} title="Henüz üretim yok" text="Yukarıdan bir araç seçin; sonuçlar burada görünür." /></div>}
-        {drawers}
-      </section>
-    )
-  }
-  if (c.mode === 'recent') {
-    const jobs = c.jobs.filter((j) => j.type === c.type).sort((a, b) => b.createdAt - a.createdAt).slice(0, 6)
+  if (c.mode === 'stage' && c.screen) {
+    const types = stageTypes(c.screen)
     return (
       <>
-        <Panel title="Son sonuçlar" action={jobs.length ? <button type="button" onClick={c.openLibrary} className="st-link text-[13px]">Tümü</button> : null} bodyClassName="p-0">
-          {jobs.length ? (
-            <ul>
-              {jobs.map((j) => (
-                <li key={j.id} className="flex items-center gap-3 border-b border-[rgb(var(--border-subtle))] px-4 py-3 last:border-b-0">
-                  <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => open({ t: 'open', id: j.id })}><JobThumb j={j} className="h-14 w-14 shrink-0 rounded-lg" /></button>
-                  <div className="min-w-0 flex-1">
-                    <button type="button" onClick={() => open({ t: 'open', id: j.id })} className="st-h3 block max-w-full truncate text-left hover:underline">{c.titleOf(j)}</button>
-                    <div className="mt-1 flex items-center gap-2">{j.status === 'hazir' ? null : pill(j)}<span className="st-meta truncate text-[12px]">{dateTr(j.createdAt)}</span></div>
-                    {j.error ? <p className="mt-1 truncate text-[12px] text-[rgb(var(--st-err))]" title={j.error}>{j.error}</p> : null}
-                  </div>
-                  {menu(j)}
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState compact icon={c.type ? AI_TOOLS[c.type].icon : Sparkles} title="Henüz sonuç yok" text="Bu araçla ürettikleriniz burada listelenir." />}
-        </Panel>
+        <ResultStage key={c.screen.id} screen={c.screen} jobs={c.screen.planned ? [] : c.jobs.filter((j) => types.includes(j.type))} titleOf={c.titleOf} open={(j) => open({ t: 'open', id: j.id })} menu={menu} pill={pill} actions={outputActions} busy={!!c.busy} />
         {drawers}
       </>
     )

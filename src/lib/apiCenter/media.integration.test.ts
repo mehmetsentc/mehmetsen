@@ -180,6 +180,20 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('elle seçilen servis kullanılır; hata verirse yedeğe geçilmez', async () => {
+    await connect('cloudflare-workers-ai', CF)
+    await connect('runware', { fallback: true })
+    upstream = (r) => (r.url.includes('runware') ? json({ data: [{ imageURL: 'https://im.runware.test/a.jpg', cost: 0.0011 }] }) : file(photo))
+    const { startMedia } = await import('./media')
+    expect(await startMedia({ ...image, requestId: 'p1', provider: 'runware' })).toMatchObject({ kind: 'file', provider: 'Runware' })
+    expect(seen.some((r) => r.url.includes('cloudflare'))).toBe(false)
+    seen = []
+    upstream = () => json({ errors: [{ message: 'x' }] }, 503)
+    expect((await startMedia({ ...image, requestId: 'p2', provider: 'cloudflare-workers-ai' })).kind).not.toBe('file')
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((r) => r.url.includes('cloudflare'))).toBe(true)
+  })
+
   it('stüdyo görsel işi: çoklu görsel üretilir, Türkçe tarif çevrilir, dosyalar JPEG olur', async () => {
     await connect('cloudflare-workers-ai', CF)
     upstream = cfImage

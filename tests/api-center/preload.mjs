@@ -27,7 +27,7 @@ const reply = (u, auth) => {
   // Kampanya sayfaları ve stok görselleri anahtarsız indirilir.
   if (u.hostname === 'cdn.pixabay.com') return [200, 'image/jpeg', photo]
   if (u.hostname === 'runware.ai') return [200, 'text/html', Buffer.from(`$2 in free credits. Startup Program for free credits. ${'metin '.repeat(400)}`)]
-  if (u.hostname === 'fal.ai') return [200, 'text/html', Buffer.from('metin '.repeat(400))]
+  if (u.hostname === 'agnes-ai.com') return [200, 'text/html', Buffer.from('metin '.repeat(400))]
   if (u.hostname === 'pixabay.com') {
     if (!u.searchParams.get('key')?.includes('E2E-GOOD-KEY')) return [400, 'text/plain', Buffer.from('[ERROR 400] Invalid or missing API key')]
     const hit = (id) => ({ id, tags: 'deniz, fener', user: `taklit-${id}`, pageURL: 'https://pixabay.com/', webformatURL: `https://cdn.pixabay.com/${id}.jpg`, largeImageURL: `https://cdn.pixabay.com/${id}.jpg`, imageWidth: 768, imageHeight: 768 })

@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { as, O, startAll, state, stopAll, T } from '../social-studio-e2e/harness.mjs'
+import { api, as, O, startAll, state, stopAll, T } from '../social-studio-e2e/harness.mjs'
 import { FAKE_DATABASE_URL, runScript, runSql } from './neonLocal.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -55,12 +55,31 @@ async function link(id, fields = {}) {
   await dlg().getByRole('button', { name: 'Kaydet ve sına' }).click()
   await dlg().getByRole('button', { name: /Anahtarı değiştir|Bağlantı ayarları/ }).waitFor()
 }
+/** Panelden kaldırılan servis listede yoktur; anahtarı olunca yine görünür. Anahtarı panelin kendi uçlarıyla eklenir. */
+async function linkRetired(id) {
+  const call = async (method, path, body) => {
+    const r = await api(p, `/../../admin/api-center/${path}`, { method, body })
+    assert.equal(r.status, 200, `${method} ${path}`)
+    return r.body
+  }
+  assert.equal(await row(id).count(), 0)
+  await call('POST', 'catalog/install', { ids: [id] })
+  const { account } = await call('POST', 'accounts', { providerId: id, environment: 'production', label: 'Ana', config: {} })
+  const c = await call('POST', 'credentials', { accountId: account.id, label: 'K', secret: GOOD })
+  const key = { credentialId: c.credentialId, versionId: c.versionId }
+  assert.equal((await call('POST', 'tests/check', { kind: 'connection', accountId: account.id, ...key })).result.status, 'OK')
+  await call('POST', `credentials/${key.credentialId}/activate`, { versionId: key.versionId, acceptUnverified: false })
+  await call('PATCH', `accounts/${account.id}`, { enabled: true, overage: 'HARD_STOP', config: { media: 'acik' } })
+  await call('PATCH', `providers/${id}`, { enabled: true })
+  await p.goto(PANEL)
+  await row(id).click()
+}
 const close = async () => { await p.keyboard.press('Escape'); await p.getByRole('dialog').waitFor({ state: 'hidden' }) }
 
 test('liste, video tablosu ve kayıt rehberi; anahtarsız servis hazır görünmez', T, async () => {
   await p.goto(PANEL)
-  await row('openai').waitFor()
-  assert.ok((await p.locator('[data-service]').count()) > 30)
+  await row('groq').waitFor()
+  assert.ok((await p.locator('[data-service]').count()) > 15)
   assert.equal(await p.locator('[data-service][data-state^="READY"]').count(), 0)
   await shot('as-01-liste')
   await row('tavily').click()
@@ -85,7 +104,7 @@ test('ücretsiz servis bağlanır, denenir; ücretli servis bütçe onayı ister
   await close()
   await link('wikimedia-commons')
   await close()
-  await link('openai')
+  await linkRetired('openai')
   await dlg().getByText('Ücretli onay gerekiyor').waitFor()
   await dlg().getByRole('button', { name: 'Ücretli kullanımı onayla' }).click()
   await dlg().getByLabel('Günlük en çok ($)').fill('2')

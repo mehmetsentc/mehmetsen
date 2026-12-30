@@ -7,13 +7,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
+import { Clapperboard, Cpu, FileText, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
-import { freeCapacity, freeEstimate, freeUnsupported } from '@/lib/aiStudio/freeCapacity'
+import { freeCapacity, freeEstimate, freeUnsupported, serviceKind } from '@/lib/aiStudio/freeCapacity'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
+import { PLACE_BLOCK, type PlacePick } from '@/components/media-studio/views/ai/SourcePicker'
+import { screenFor, screenOf, type Screen, type ScreenId } from '@/components/media-studio/views/ai/tools'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { usdText } from '@/lib/aiStudio/paid'
 import { usePaidChoice } from './paidChoice'
@@ -31,6 +33,8 @@ import {
   DEFAULT_AVATAR_PROMPT,
   IMAGE_SIZES,
   MUSIC_LANGS,
+  MUSIC_SPAN,
+  SPEECH_VOICE_TYPES,
   TRANSLATE_LANGS,
   V2V_STRENGTH,
   longPlanChars,
@@ -64,8 +68,13 @@ const TAB_ICON: Record<AiJobType, typeof Cpu> = {
   uzun: MonitorPlay,
   sunum: Presentation,
   skec: Smile,
+  yazi: FileText,
 }
 const TAB_ORDER: AiJobType[] = ['sunum', 'skec', 'video', 'v2v', 'film', 'uzun', 'avatar', 'ceviri', 'tts', 'muzik', 'image', 'kalite']
+/** Adreste geçerli türler; yazıya dökme yalnız yeni stüdyo ekranında vardır. */
+const URL_TYPES: AiJobType[] = [...TAB_ORDER, 'yazi']
+/** Üretim yeri seçimleri, ekran başına bu tarayıcıda */
+const PLACE_KEY = 'aiStudio.place'
 /** Ses seçimi olan sekmeler */
 const VOICE_TABS: AiJobType[] = ['tts', 'avatar', 'film', 'ceviri', 'uzun']
 const V2V_LABEL: Record<V2vStrength, string> = { hafif: 'Hafif (özgüne yakın)', orta: 'Orta', guclu: 'Güçlü (tamamen yeni görünüm)' }
@@ -119,8 +128,11 @@ export function AiStudio() {
   const { active: shell } = useStudioShell()
   // V2: katalog → araç → kitaplık. Adres `?tur=` ile eşleşir; geri tuşu kataloğa döner.
   const [view, setView] = useState<AiView>('katalog')
-  const go = useCallback((next: AiView, tool?: AiJobType) => {
+  // Bağlı servisi olmayan araç (yüz değiştirme…): görünür, iş göndermez.
+  const [planned, setPlanned] = useState<ScreenId | null>(null)
+  const go = useCallback((next: AiView, tool?: AiJobType, soon?: ScreenId) => {
     setView(next)
+    if (tool) setPlanned(soon ?? null)
     if (tool) setTab(tool)
     const u = new URL(window.location.href)
     for (const k of ['tur', 'avatar', 'karakter']) u.searchParams.delete(k)
@@ -131,7 +143,8 @@ export function AiStudio() {
   useEffect(() => {
     const sync = () => {
       const q = new URLSearchParams(window.location.search)
-      const tur = TAB_ORDER.find((t) => t === q.get('tur'))
+      const tur = (shell ? URL_TYPES : TAB_ORDER).find((t) => t === q.get('tur'))
+      setPlanned(null)
       setView(q.get('tur') === 'kitaplik' ? 'kitaplik' : q.get('avatar') || q.get('karakter') || tur ? 'arac' : 'katalog')
       return tur
     }
@@ -148,7 +161,7 @@ export function AiStudio() {
   const [st, setSt] = useState<StateResp | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [tab, setTab] = useState<AiJobType>('avatar')
+  const [tab, setTab] = useState<AiJobType>(shell ? 'tts' : 'avatar')
   const [text, setText] = useState('')
   const [prompt, setPrompt] = useState('')
   const [size, setSize] = useState<ImageSize>('dikey')
@@ -157,6 +170,19 @@ export function AiStudio() {
   // AVATAR GALERİSİ: hazır avatar (portre yüklenmemişse)
   const [presetId, setPresetId] = useState<string>('selin')
   const [voiceId, setVoiceId] = useState('')
+  // Yalnız yeni ekran: okuma sesi, üretim yeri, sözsüz müzik, görselden video
+  const [speechVoice, setSpeechVoice] = useState('')
+  const [picks, setPicks] = useState<Record<string, PlacePick>>({})
+  const [instrumental, setInstrumental] = useState(false)
+  const [fromImage, setFromImage] = useState(false)
+  useEffect(() => {
+    try {
+      const v: unknown = JSON.parse(window.localStorage.getItem(PLACE_KEY) ?? '{}')
+      if (v && typeof v === 'object') setPicks(v as Record<string, PlacePick>)
+    } catch {
+      /* depolama kapalı ya da kayıt bozuk: varsayılan seçim */
+    }
+  }, [])
   // video / film / çeviri
   const [vSize, setVSize] = useState<VideoSize>('dikey')
   const [vQuality, setVQuality] = useState<'hizli' | 'iyi'>('hizli')
@@ -168,7 +194,7 @@ export function AiStudio() {
   const [consent, setConsent] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // videodan video / kalite artırma / çeviri: yüklenen ya da önceki bir işten seçilen dosya
-  const [source, setSource] = useState<{ path: string; url: string; kind: 'video' | 'image' } | null>(null)
+  const [source, setSource] = useState<{ path: string; url: string; kind: 'video' | 'image' | 'audio'; name?: string } | null>(null)
   const [upPct, setUpPct] = useState<number | null>(null)
   const srcRef = useRef<HTMLInputElement>(null)
   const [strength, setStrength] = useState<V2vStrength>('orta')
@@ -203,10 +229,10 @@ export function AiStudio() {
       else if (av && r.data.avatars?.some((a) => a.id === av)) setPresetId(av)
       if (c || av) setTab('avatar')
       // «+ Yeni İçerik»: ?tur=<iş türü> yalnız sekmeyi seçer, iş ya da GPU başlatmaz
-      const tur = TAB_ORDER.find((t) => t === q.get('tur'))
+      const tur = (shell ? URL_TYPES : TAB_ORDER).find((t) => t === q.get('tur'))
       if (tur && !c && !av) setTab(tur)
     }
-  }, [])
+  }, [shell])
   const deepLinked = useRef(false)
 
   // Uzun işler için seyrek yoklama: iş varken 15 sn, yokken 60 sn
@@ -233,17 +259,46 @@ export function AiStudio() {
     return r.data
   }
 
+  const screen: Screen = planned ? screenOf(planned) : screenFor(tab, { musicKind, instrumental, fromImage })
+  const kindId = serviceKind(tab, { sourceIsVideo: source?.kind === 'video', sfx: musicKind === 'efekt' })
+  const kind = kindId && st?.freeEngine?.on ? st.freeEngine[kindId] : null
+  const saved = picks[screen.id]
+  // Motor kapalıyken iş eski üretim sunucusuna gider; ekranda da öyle görünür.
+  const pick: PlacePick = { place: st && !st.freeEngine?.on && saved?.place !== 'kaggle' ? 'gpu' : saved?.place ?? 'api', provider: saved?.provider && kind?.providers.some((p) => p.id === saved.provider) ? saved.provider : '' }
+  const setPick = (p: PlacePick) => setPicks((all) => {
+    const next = { ...all, [screen.id]: p }
+    try {
+      window.localStorage.setItem(PLACE_KEY, JSON.stringify(next))
+    } catch {
+      /* depolama kapalı: seçim yalnız bu oturumda kalır */
+    }
+    return next
+  })
+  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] : null
+  /** Yeni ekranda seçilen servis ve okuma sesi; eski ekranda boş. */
+  const extras = (): Record<string, unknown> => (!shell ? {} : { ...(pick.provider ? { provider: pick.provider } : {}), ...(speechVoice && !voiceId && SPEECH_VOICE_TYPES.includes(tab) ? { speechVoice } : {}) })
+  const openScreen = (s: Screen) => {
+    if (!s.planned && s.section === 'muzik') {
+      const next: MusicKind = s.id === 'jingle' || s.id === 'efekt' ? s.id : 'muzik'
+      if (next !== musicKind) (setMusicKind(next), setDuration(MUSIC_SPAN[next][2]))
+      setInstrumental(s.id === 'enst')
+    }
+    if (!s.planned && s.tool === 'video') setFromImage(s.id === 'gorv')
+    go('arac', s.tool, s.planned ? s.id : undefined)
+  }
+
   const jobBody = () => {
-    const body: Record<string, unknown> & { type: AiJobType } = { type: tab, text }
+    const body: Record<string, unknown> & { type: AiJobType } = { type: tab, text, ...extras() }
     if (VOICE_TABS.includes(tab) && voiceId && !(tab === 'ceviri' && ownVoice)) body.voiceId = voiceId
     if (tab === 'image') Object.assign(body, { size, count })
     if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, presetId: portrait ? null : presetId, prompt: prompt || undefined })
-    if (tab === 'video') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, videoQuality: vQuality })
+    if (tab === 'video') Object.assign(body, { imagePath: shell && !fromImage ? null : portrait?.path ?? null, videoSize: vSize, videoQuality: vQuality })
     if (tab === 'film') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, character: character || undefined, scenes: scenes ?? undefined })
     if (tab === 'ceviri') Object.assign(body, source?.kind === 'video' ? { sourcePath: source.path } : { videoItemId: srcVideo?.id }, { lang, ownVoice, consent })
     if (tab === 'v2v') Object.assign(body, { sourcePath: source?.path, strength })
     if (tab === 'kalite') Object.assign(body, { sourcePath: source?.path, scale, smooth })
-    if (tab === 'muzik') Object.assign(body, { lyrics, duration, musicLang, musicKind })
+    if (tab === 'yazi') Object.assign(body, { text: source?.name ?? '', sourcePath: source?.path })
+    if (tab === 'muzik') Object.assign(body, { lyrics: shell && instrumental ? '' : lyrics, duration, musicLang, musicKind })
     if (tab === 'uzun') Object.assign(body, { minutes, look, archive, longPlan: longPlan ?? undefined })
     return body
   }
@@ -292,6 +347,7 @@ export function AiStudio() {
   const reuseOutput = (next: AiJobType, o: { path: string; kind: string }, url: string) => {
     if (next === 'film' || next === 'video') setPortrait({ path: o.path, preview: url })
     else setSource({ path: o.path, url, kind: o.kind === 'video' ? 'video' : 'image' })
+    if (next === 'video') setFromImage(true)
     setTab(next)
     if (shell) return go('arac', next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -315,7 +371,13 @@ export function AiStudio() {
     if (typeof i.lyrics === 'string') setLyrics(i.lyrics)
     if (typeof i.duration === 'number') setDuration(i.duration)
     if (i.musicLang) setMusicLang(i.musicLang)
-    if (j.type === 'muzik') setMusicKind(i.musicKind ?? 'muzik')
+    if (j.type === 'muzik') {
+      setMusicKind(i.musicKind ?? 'muzik')
+      setInstrumental(!i.lyrics?.trim())
+    }
+    // Başlangıç resmi işten geri yüklenmez; görselden video yeniden resim ister.
+    if (j.type === 'video') (setFromImage(!!i.imagePath), setPortrait(null))
+    if (SPEECH_VOICE_TYPES.includes(j.type)) setSpeechVoice(i.speechVoice ?? '')
     if (i.lang) setLang(i.lang)
     if (j.type === 'film' && i.scenes) setScenes(i.scenes)
     if (typeof i.character === 'string') setCharacter(i.character)
@@ -325,14 +387,15 @@ export function AiStudio() {
   }
 
   const uploadSource = async (f: File) => {
-    const want = tab === 'kalite' ? ['video/', 'image/'] : ['video/']
-    if (!want.some((w) => f.type.startsWith(w))) return toast.error(tab === 'kalite' ? 'Video ya da görsel seçin' : 'Video seçin (MP4, MOV, WEBM)')
+    const record = tab === 'yazi'
+    const want = tab === 'kalite' ? ['video/', 'image/'] : record ? ['video/', 'audio/'] : ['video/']
+    if (!want.some((w) => f.type.startsWith(w))) return toast.error(record ? 'Ses ya da video kaydı seçin' : tab === 'kalite' ? 'Video ya da görsel seçin' : 'Video seçin (MP4, MOV, WEBM)')
     setBusy('src')
     setUpPct(0)
     try {
-      const j = await chunkUpload(f, 'media', setUpPct)
-      if (j.kind === 'audio') return toast.error('Ses dosyası bu sekmede kullanılamaz')
-      setSource({ path: j.path, url: URL.createObjectURL(f), kind: j.kind })
+      const j = await chunkUpload(f, record ? 'record' : 'media', setUpPct)
+      if (j.kind === 'audio' && !record) return toast.error('Ses dosyası bu sekmede kullanılamaz')
+      setSource({ path: j.path, url: URL.createObjectURL(f), kind: j.kind, name: f.name })
       toast.success('Dosya yüklendi')
     } catch (e) {
       toast.error((e as Error).message)
@@ -365,7 +428,7 @@ export function AiStudio() {
 
   const gpu = st?.gpu
   const est =
-    text.trim() || tab === 'ceviri' || tab === 'kalite'
+    text.trim() || tab === 'ceviri' || tab === 'kalite' || tab === 'yazi'
       ? (st?.freeEngine?.on ? freeEstimate : estimateSeconds)(tab, { text, count, size, videoQuality: vQuality, scenes: scenes ?? undefined, duration, minutes, longPlan: longPlan ?? undefined, sourcePath: source?.path })
       : null
   /** Ücretsiz motor açıksa GPU sunucusu aranmaz. */
@@ -381,29 +444,33 @@ export function AiStudio() {
     : AI_LIMITS.imagePrompt
   const canSubmit =
     tab === 'ceviri' ? (!!srcVideo || source?.kind === 'video') && (!ownVoice || consent)
-    : tab === 'kalite' ? !!source
+    : tab === 'kalite' ? !!source && source.kind !== 'audio'
+    : tab === 'yazi' ? !!source && source.kind !== 'image'
     : tab === 'v2v' ? source?.kind === 'video' && text.trim().length >= 3
     : text.trim().length >= (tab === 'film' || tab === 'uzun' ? 10 : 2)
   const usesSource = tab === 'v2v' || tab === 'kalite' || tab === 'ceviri'
   const usesImage = tab === 'avatar' || tab === 'video' || tab === 'film'
+
+  /** Sunum ve skeç formları kendi gövdesini kurar; seçilen servis ve ses burada eklenir. */
+  const postForm: typeof post = (body, label) => post(body.action === 'job' ? { ...body, ...extras(), ...(body.voiceId ? { speechVoice: undefined } : {}) } : body, label)
 
   if (shell)
     return (
       <AiStudioV2
         {...{ st, loadError, load, view, go, busy, tab, post, submit, canSubmit, est, maxLen, text, setText, prompt, setPrompt, size, setSize, count, setCount, portrait, setPortrait, presetId, setPresetId, voiceId, setVoiceId }}
         {...{ vSize, setVSize, vQuality, setVQuality, scenes, setScenes, character, setCharacter, srcVideo, setSrcVideo, lang, setLang, ownVoice, setOwnVoice, consent, setConsent, source, setSource, upPct, strength, setStrength, scale, setScale, smooth, setSmooth }}
-        {...{ choice, free, musicKind, setMusicKind, archive, setArchive }}
+        {...{ choice, free, musicKind, archive, setArchive, screen, openScreen, kind, pick, setPick, placeBlock, speechVoice, setSpeechVoice }}
         {...{ lyrics, setLyrics, idea, setIdea, duration, setDuration, musicLang, setMusicLang, minutes, setMinutes, look, setLook, longPlan, setLongPlan, planLong, planScenes, makeLyrics, makeCharacter, uploadSource, upload }}
         placeholder={(TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar ?? '').replace(/^Ör: /, 'Örnek: ')}
         scenePlaceholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT}
         presentation={
           !st ? null : tab === 'sunum' ? (
-            <SunumForm engine={st.freeEngine} busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+            <SunumForm engine={st.freeEngine} busy={busy} block={placeBlock} configured={free ? free.ready : st.configured} free={free} post={postForm} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
           ) : tab === 'skec' ? (
-            <SkecForm engine={st.freeEngine} busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+            <SkecForm engine={st.freeEngine} busy={busy} block={placeBlock} configured={free ? free.ready : st.configured} free={free} post={postForm} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
           ) : null
         }
-        library={(mode) => (st ? <AiLibrary key={mode} mode={mode} type={mode === 'recent' ? tab : undefined} openLibrary={() => go('kitaplik')} jobs={st.jobs} reload={load} reuse={reuseOutput} editInForm={editInForm} onCancel={(id) => void post({ action: 'cancel', id }, 'cancel')} /> : null)}
+        library={(mode) => (st ? <AiLibrary key={mode} mode={mode} screen={screen} jobs={st.jobs} reload={load} reuse={reuseOutput} editInForm={editInForm} onCancel={(id) => void post({ action: 'cancel', id }, 'cancel')} /> : null)}
       />
     )
 

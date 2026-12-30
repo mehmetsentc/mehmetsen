@@ -1,18 +1,19 @@
 'use client'
 
-/** AI STÜDYO V2 — görselli araç kataloğu, tek araç çalışma alanı, üretimler ve «Teknik» çekmecesi. Bütün durum ve istekler AiStudio.tsx'te. */
+/** AI STÜDYO V2 — solda bölümler ve ayarlar, sağda sonuçlar, araç galerisi ya da üretimler; «Teknik» çekmecesi. Bütün durum ve istekler AiStudio.tsx'te. */
 import Link from 'next/link'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Cpu, FolderOpen, Images, Plus, Power, RefreshCw, Save, Trash2, UserRound, Wand2 } from 'lucide-react'
+import { Cpu, Images, Power, RefreshCw, Save, Trash2, UserRound, Wand2 } from 'lucide-react'
 import type { PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { AI_LIMITS, IMAGE_SIZES, MUSIC_KINDS, MUSIC_LANGS, MUSIC_SPAN, TRANSLATE_LANGS, VIDEO_SIZES, formatDuration, longPlanChars, longPlanSegments, type AiJob, type AiJobType, type FilmScene, type GpuState, type ImageSize, type LongPlan, type MusicKind, type MusicLang, type TranslateLang, type V2vStrength, type VideoSize } from '@/lib/aiStudio/model'
-import type { EngineStatus } from '@/lib/apiCenter/media'
-import { L, num, unitLabel } from '@/components/admin/apiMerkezi/client'
+import type { EngineKind, EngineStatus } from '@/lib/apiCenter/media'
+import { VoiceClonePanel } from '@/components/admin/social/VoiceClonePanel'
+import { cn } from '@/lib/utils'
 import { StudioActions } from '../../shell/StudioActions'
-import { Button, Drawer, ErrorState, Field, IconButton, Note, Panel, Pill, Segmented, Skeleton, Toggle } from '../../ui'
-import { Column, Columns, Fact, LockNote, ReasonButton } from '../../ui/Columns'
+import { Button, Drawer, ErrorState, Field, IconButton, Note, Pill, Segmented, Skeleton, Toggle } from '../../ui'
+import { Fact } from '../../ui/Columns'
 import { dateTr } from '../taskMeta'
 import { Fold, MediaDrop, PersonPicker, VoiceSelect, type Avatar, type Character, type Voice } from './bits'
 import { PaidGate } from './PaidGate'
@@ -20,26 +21,36 @@ import type { PaidChoice } from '@/components/admin/aiStudio/paidChoice'
 import { longVideoCost, paidCalls, usdText } from '@/lib/aiStudio/paid'
 import { freeCapacity, freeUnsupported, type FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
 import { readDraft, writeDraft, type PlanDraft } from './planDraft'
-import { AI_TOOLS, AI_TOOL_GROUPS, aiGroupOf, type AiGroup } from './tools'
+import { SourcePicker, SpeechVoice, type PlacePick } from './SourcePicker'
+import { AI_TOOLS, SCREENS, SECTIONS, type Screen, type ScreenId } from './tools'
 import { StockDrawer } from './StockDrawer'
 import { VideoLibraryPicker } from './VideoLibraryPicker'
 
 type Set<T> = Dispatch<SetStateAction<T>>
-type Source = { path: string; url: string; kind: 'video' | 'image' }
+type Source = { path: string; url: string; kind: 'video' | 'image' | 'audio'; name?: string }
 type Portrait = { path: string; preview: string }
 export type AiView = 'katalog' | 'arac' | 'kitaplik'
 export interface AiStudioCtl {
   choice: PaidChoice
   /** Seçili aracın ücretsiz motordaki durumu */
   free: Free | null
-  musicKind: MusicKind; setMusicKind: Set<MusicKind>
+  musicKind: MusicKind
+  /** Açık ekran (bölüm + sekme) */
+  screen: Screen
+  openScreen: (s: Screen) => void
+  /** Bu işin servis türü ve bağlı servisleri; yalnız sesle çalışan araçta null */
+  kind: EngineKind | null
+  pick: PlacePick; setPick: (p: PlacePick) => void
+  /** Seçilen üretim yeri üretemiyorsa nedeni */
+  placeBlock: string | null
+  speechVoice: string; setSpeechVoice: Set<string>
   /** uzun: önce stok arşivinde fotoğraf aranır */
   archive: boolean; setArchive: Set<boolean>
   st: { configured: boolean; freeEngine?: EngineStatus | null; gpu: GpuState | null; balance: { balance: number; spendPerHr: number } | null; presenterUrl: string | null; gpuLog?: { text: string; at: number } | null; voices?: Voice[]; avatars?: Avatar[]; characters?: Character[]; jobs: AiJob[] } | null
   loadError: string | null
   load: () => unknown
   view: AiView
-  go: (view: AiView, tool?: AiJobType) => void
+  go: (view: AiView, tool?: AiJobType, planned?: ScreenId) => void
   busy: string | null
   tab: AiJobType
   post: (body: Record<string, unknown>, label: string) => Promise<Record<string, unknown> | null>
@@ -84,11 +95,12 @@ export interface AiStudioCtl {
   upload: (f: File) => Promise<unknown>
   /** Spikerli haber ve skeç formları (kendi durumları PresentationForms.tsx'te) */
   presentation: ReactNode
-  /** AiLibrary: tam kitaplık ya da bir türün son sonuçları */
-  library: (mode: 'full' | 'recent' | 'strip') => ReactNode
+  /** AiLibrary: tam kitaplık ya da açık ekranın sonuçları */
+  library: (mode: 'full' | 'stage') => ReactNode
 }
 
 const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm'
+const RECORD_ACCEPT = `audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg,${VIDEO_ACCEPT}`
 const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp'
 const GPU_LABEL: Record<GpuState['status'], [string, 'neutral' | 'info' | 'ok' | 'warn']> = { kapali: ['Kapalı', 'neutral'], aciliyor: ['Açılıyor', 'info'], hazir: ['Hazır', 'ok'], kapaniyor: ['Kapanıyor', 'warn'] }
 const since = (ts: number | null) => (ts ? formatDuration((Date.now() - ts) / 1000) : '—')
@@ -106,85 +118,6 @@ export function toolsState(st: AiStudioCtl['st'], loadError: string | null): { l
 
 /** Ücretsiz motorun bu araçtaki durumu; motor kapalıyken null (GPU sunucusu). */
 const freeOf = (c: AiStudioCtl, tool: AiJobType | null) => (tool === c.tab ? c.free : freeCapacity(c.st?.freeEngine, tool))
-const FREE_REASON: Record<string, string> = {
-  QUOTA_EXHAUSTED: 'Hak bitti; iş sıraya alınır, yenilenince üretilir', RATE_LIMITED: 'Servis dolu; iş sırada bekler', CIRCUIT_OPEN: 'Servis yanıt vermiyor; iş sırada bekler',
-}
-function FreeCapacity({ e, choice }: { e: Free; choice?: AiStudioCtl['choice'] }) {
-  return (
-    <>
-      <Fact label="Durum" tone={!e.ready ? 'warn' : e.reason ? undefined : 'ok'}><span data-ai-state>{e.reason === 'NO_FREE_SERVICE' ? 'ücretsiz servis yok' : !e.ready ? `bağlı değil: ${e.missing.join(', ')}` : choice?.on ? 'ücretli servis seçili' : e.reason ? FREE_REASON[e.reason] ?? L(e.reason) : 'hazır'}</span></Fact>
-      {choice?.on ? <Fact label="Maliyet" tone="warn">{choice.paid ? `en çok ${usdText(choice.paid.maxUsd)}` : 'hesaplanıyor'}</Fact> : e.reason === 'NO_FREE_SERVICE' ? null : <Fact label="Maliyet">ücretsiz</Fact>}
-      {e.providers.map((p) => (
-        <Fact key={p.id} label={p.name}>{p.quotas.length ? p.quotas.map((q) => `${num(q.remaining, 1)} / ${num(q.limit, 1)} ${unitLabel(q.metric)}`).join(', ') : p.ready ? 'hazır, adet sınırı yayımlanmıyor' : L(p.reason)}</Fact>
-      ))}
-      {e.ready || e.reason === 'NO_FREE_SERVICE' ? null : <p className="st-meta"><Link href="/admin/api-merkezi/gorsel-video" className="st-link">API Merkezi → Görsel ve video</Link> bölümünden servis bağlayın.</p>}
-    </>
-  )
-}
-
-/* ── AI üretim masası (s.10) ───────────────────────────────────────────── */
-function Capacity({ c, tool }: { c: AiStudioCtl; tool: AiJobType | null }) {
-  const free = freeOf(c, tool)
-  if (free) return <FreeCapacity e={free} choice={tool === c.tab ? c.choice : undefined} />
-  const state = toolsState(c.st, c.loadError)
-  const rate = c.st?.gpu?.costPerHr
-  return (
-    <>
-      <Fact label="Sağlayıcı">{c.st?.configured ? `RunPod sunucusu${c.st.gpu?.gpuType ? `, ${c.st.gpu.gpuType}` : ''}` : 'bağlı değil'}</Fact>
-      <Fact label="Durum" tone={state.tone === 'warn' ? 'warn' : state.tone === 'ok' ? 'ok' : undefined}><span data-ai-state>{state.label}</span></Fact>
-      <Fact label="Maliyet">{rate ? `saati ${rate.toFixed(2)} $` : 'hesaplanmadı; sunucu ücret bildirmedi'}</Fact>
-      <Fact label="Bakiye">{c.st?.balance ? `${c.st.balance.balance.toFixed(2)} $` : 'okunamadı'}</Fact>
-    </>
-  )
-}
-function Catalog({ c }: { c: AiStudioCtl }) {
-  const [group, setGroup] = useState<AiGroup>(AI_TOOL_GROUPS[1]!)
-  const [tool, setTool] = useState<AiJobType | null>(null)
-  const at = tool && group.tools.includes(tool) ? tool : null
-  // Araç seçilmeden de grubun ilk aracının motoru gösterilir.
-  const shownTool = at ?? group.tools[0] ?? null
-  const free = freeOf(c, shownTool)
-  const state = toolsState(c.st, c.loadError)
-  return (
-    <div className="flex flex-col gap-6">
-      <Columns>
-        <Column title="Üretim türü">
-          {AI_TOOL_GROUPS.map((g) => (
-            <button key={g.id} type="button" aria-pressed={g.id === group.id} onClick={() => setGroup(g)} className="st-tile p-3"><span className="st-h3 block">{g.title}</span><span className="st-meta block">{g.desc}</span></button>
-          ))}
-        </Column>
-        <Column title="AI üretim planı">
-          <section aria-label="Prompt ve referans" className="st-inset p-3">
-            <h3 className="st-h3">1. Prompt ve referans</h3>
-            <p className="st-meta mb-3">Aracı seçin; tarif ve referans sonraki ekranda yazılır.</p>
-            <div className="grid grid-cols-2 gap-3 2xl:grid-cols-3">
-              {group.tools.map((id) => {
-                const t = AI_TOOLS[id]
-                return (
-                  <button key={id} type="button" aria-pressed={at === id} onClick={() => setTool(id)} onDoubleClick={() => c.go('arac', id)} className="st-tile flex flex-col">
-                    <span className="relative block aspect-[16/9] w-full overflow-hidden bg-[rgb(var(--st-navy))]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/media-studio/kapak/${t.cover}.jpg`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                    </span>
-                    <span className="block p-3"><span className="st-h3 block">{t.title}</span><span className="st-meta block">{t.desc}</span></span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-          <section className="st-inset p-3"><h3 className="st-h3">2. Varyant ve hak kontrolü</h3><p className="st-meta">Biçim, süre ve adet seçilir. Kişi, ses ve kaynak videoda kullanım izni sorulur.</p></section>
-          <section className="st-inset p-3"><h3 className="st-h3">3. Onay ve sonuç</h3><p className="st-meta">Plan onaylanmadan üretim düğmesi açılmaz. Sonuç kendiliğinden yayımlanmaz.</p></section>
-          <p className="mt-2 text-[13px] font-semibold text-[rgb(var(--color-body))]">AI önerisi → editör kararı → üretim</p>
-        </Column>
-        <Column title="Kapasite ve maliyet" sticky footer={<div className="space-y-3"><LockNote title="Ücretli işlem yok">{free ? 'Bu araç yalnız ücretsiz servislerle çalışır. Hak biterse iş sırada bekler, yenilenince kendiliğinden sürer.' : state.text}</LockNote><ReasonButton variant="primary" reason={at ? null : 'Önce ortadan bir araç seçin.'} onClick={() => at && c.go('arac', at)}>Planı hazırla</ReasonButton></div>}>
-          <Capacity c={c} tool={shownTool} />
-        </Column>
-      </Columns>
-      {c.library('strip')}
-    </div>
-  )
-}
-
 /* ── Araç çalışma alanı ────────────────────────────────────────────────── */
 function Prompt({ c, label, rows, hint, extra, placeholder }: { c: AiStudioCtl; label: string; rows: number; hint?: string; extra?: ReactNode; placeholder?: string }) {
   return (
@@ -204,7 +137,7 @@ function ScenePlan({ c }: { c: AiStudioCtl }) {
       {scenes.map((s, i) => (
         <li key={i} className="p-3">
           <div className="mb-2 flex items-center justify-between"><span className="st-h3">Sahne {i + 1}</span><IconButton icon={Trash2} label={`Sahne ${i + 1} sil`} onClick={() => setScenes(scenes.filter((_, k) => k !== i))} /></div>
-          <div className="grid gap-3 2xl:grid-cols-2">
+          <div className="grid gap-3 ">
             <Field label="Görüntü"><textarea rows={2} value={s.prompt} onChange={(e) => patch(i, { prompt: e.target.value })} className="st-input" /></Field>
             <Field label="Seslendirme"><textarea rows={2} value={s.narration} onChange={(e) => patch(i, { narration: e.target.value })} className="st-input" /></Field>
           </div>
@@ -238,19 +171,27 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
   const planBusy = c.busy === 'plan'
   const pickCharacter = (x: Character) => c.setPortrait(c.portrait?.path === x.path ? null : { path: x.path, preview: x.url })
   const selectedChar = characters.find((x) => x.path === c.portrait?.path)
-  const voice = <VoiceSelect value={c.voiceId} onChange={c.setVoiceId} voices={st?.voices ?? []} base={tab === 'ceviri' ? 'Hazır ses, hedef dilde' : 'Hazır Türkçe ses'} />
+  const free = freeOf(c, tab)
+  // Klon ses ücretsiz serviste okunmaz; orada hazır sesler arasından seçilir.
+  const voice = (
+    <>
+      {free && tab !== 'ceviri' && tab !== 'tts' ? <SpeechVoice value={c.speechVoice} onChange={c.setSpeechVoice} /> : null}
+      {!free || c.voiceId ? <VoiceSelect value={c.voiceId} onChange={c.setVoiceId} voices={st?.voices ?? []} base={tab === 'ceviri' ? 'Hazır ses, hedef dilde' : 'Hazır Türkçe ses'} /> : null}
+    </>
+  )
   const ratio = <Field label="Oran" htmlFor="ai-oran"><Segmented label="Oran" value={c.vSize} onChange={c.setVSize} options={opt(VIDEO_SIZES)} /></Field>
   const castPicker = (label: string) => characters.length ? <PersonPicker label={label} avatars={[]} characters={characters} selected={selectedChar ? `c:${selectedChar.id}` : null} onAvatar={() => undefined} onCharacter={pickCharacter} /> : null
   switch (tab) {
     case 'video':
       return (
         <>
+          {c.screen.id === 'gorv' ? <References c={c} /> : null}
           <Prompt c={c} label="Video tarifi" rows={4} hint="İngilizce tarif daha iyi sonuç verir." />
           <div className="flex flex-wrap gap-x-6 gap-y-4">
             {ratio}
-            {freeOf(c, tab) ? null : <Field label="Kalite" htmlFor="ai-kalite"><Segmented label="Kalite" value={c.vQuality} onChange={c.setVQuality} options={[{ id: 'hizli', label: 'Hızlı' }, { id: 'iyi', label: 'Yüksek' }]} /></Field>}
+            {free ? null : <Field label="Kalite" htmlFor="ai-kalite"><Segmented label="Kalite" value={c.vQuality} onChange={c.setVQuality} options={[{ id: 'hizli', label: 'Hızlı' }, { id: 'iyi', label: 'Yüksek' }]} /></Field>}
           </div>
-          {castPicker('Karakterle başla')}
+          {c.screen.id === 'gorv' ? castPicker('Karakterle başla') : null}
         </>
       )
     case 'film':
@@ -263,6 +204,7 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
             <div className="flex flex-wrap gap-2"><input value={c.character} maxLength={300} onChange={(e) => c.setCharacter(e.target.value)} placeholder="Örnek: 30s woman teacher, short black hair, red scarf" className="st-input min-w-[220px] flex-1" /><Button icon={UserRound} busy={c.busy === 'char'} disabled={!!c.busy || c.character.trim().length < 5} onClick={() => void c.makeCharacter()}>Resmini üret</Button></div>
           </Field>
           {castPicker('Hazır karakter')}
+          <References c={c} />
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="st-h3">Sahneler{c.scenes ? ` (${c.scenes.length})` : ''}</h3><Button size="sm" icon={Wand2} busy={planBusy} disabled={!!c.busy || c.text.trim().length < 10} onClick={() => void c.planScenes()}>{c.scenes ? 'Planı yeniden çıkar' : 'Sahne planı çıkar'}</Button></div>
             <ScenePlan c={c} />
@@ -273,7 +215,7 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
       return (
         <>
           <Prompt c={c} label="Videonun konusu" rows={5} />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <Field label="Süre"><select value={c.minutes} onChange={(e) => (c.setMinutes(Number(e.target.value)), c.setLongPlan(null))} className="st-input">{[3, 5, 8, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n} dakika</option>)}</select></Field>
             <Field label="Görsel tarzı" htmlFor="ai-tarz"><Segmented label="Görsel tarzı" value={c.look} onChange={c.setLook} options={[{ id: 'gercekci', label: 'Gerçekçi' }, { id: 'illustrasyon', label: 'İllüstrasyon' }]} /></Field>
           </div>
@@ -289,6 +231,7 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
     case 'v2v':
       return (
         <>
+          <References c={c} />
           <Prompt c={c} label="Yeni görünümün tarifi" rows={4} hint="İngilizce tarif daha iyi sonuç verir; en çok 10 saniye işlenir." />
           <Field label="Değişim gücü" htmlFor="ai-guc"><Segmented label="Değişim gücü" value={c.strength} onChange={c.setStrength} options={[{ id: 'hafif', label: 'Hafif' }, { id: 'orta', label: 'Orta' }, { id: 'guclu', label: 'Güçlü' }]} /></Field>
         </>
@@ -298,6 +241,7 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
         <>
           <Prompt c={c} label="Okunacak metin" rows={5} hint="Kısa metinle başlayın: 1–3 cümle." />
           <PersonPicker label="Konuşacak kişi" avatars={st?.avatars ?? []} characters={characters} selected={selectedChar ? `c:${selectedChar.id}` : c.portrait ? null : `a:${c.presetId}`} onAvatar={(id) => (c.setPortrait(null), c.setPresetId(id))} onCharacter={pickCharacter} hint={<>Yeni kişi için <Link href="/admin/karakter-studyosu" className="st-link">Karakterler</Link> bölümünü kullanın.</>} />
+          <References c={c} />
           {voice}
           <Fold title="Gelişmiş"><Field label="Sahne tarifi" hint="İsteğe bağlı; İngilizce tarif daha iyi sonuç verir."><input value={c.prompt} maxLength={AI_LIMITS.avatarPrompt} onChange={(e) => c.setPrompt(e.target.value)} placeholder={c.scenePlaceholder} className="st-input" /></Field></Fold>
         </>
@@ -305,7 +249,8 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
     case 'ceviri':
       return (
         <>
-          <Field label="Çevrilecek video" htmlFor="ai-video-sec">{c.source?.kind === 'video' ? <Note>Aşağıdaki yüklü video kullanılacak.</Note> : <VideoLibraryPicker value={c.srcVideo} onChange={c.setSrcVideo} />}</Field>
+          <Field label="Çevrilecek video" htmlFor="ai-video-sec">{c.source?.kind === 'video' ? <Note>Yüklediğiniz video kullanılacak.</Note> : <VideoLibraryPicker value={c.srcVideo} onChange={c.setSrcVideo} />}</Field>
+          <References c={c} />
           <Field label="Hedef dil"><select value={c.lang} onChange={(e) => c.setLang(e.target.value as TranslateLang)} className="st-input">{(Object.keys(TRANSLATE_LANGS) as TranslateLang[]).map((k) => <option key={k} value={k}>{TRANSLATE_LANGS[k]}</option>)}</select></Field>
           {c.ownVoice ? null : voice}
           <Toggle checked={c.ownVoice} onChange={c.setOwnVoice} label="Konuşmacının kendi sesini kullan" />
@@ -318,15 +263,14 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
     case 'muzik':
       return (
         <>
-          <Field label="Ne üretilsin?" htmlFor="ai-muzik-tur"><Segmented label="Ne üretilsin?" value={c.musicKind} onChange={(v) => (c.setMusicKind(v), c.setDuration(MUSIC_SPAN[v][2]))} options={opt(MUSIC_KINDS)} /></Field>
-          <Prompt c={c} label={c.musicKind === 'efekt' ? 'Sesin tarifi' : c.musicKind === 'jingle' ? 'Jingle’ın tarzı' : 'Müziğin tarzı'} placeholder={c.musicKind === 'efekt' ? 'Örnek: kalabalık salonda kısa alkış' : c.musicKind === 'jingle' ? 'Örnek: enerjik haber açılışı, vurmalı çalgılar, 120 BPM' : undefined} rows={3} hint={c.musicKind === 'efekt' ? 'Tek bir ses yazın: alkış, siren, kapı kapanması.' : c.musicKind === 'jingle' ? 'Tür, çalgılar ve tempo yazın.' : 'Tür, çalgılar, vokal ve tempo yazın.'} />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <Prompt c={c} label={c.musicKind === 'efekt' ? 'Sesin tarifi' : c.musicKind === 'jingle' ? 'Jingle’ın tarzı' : 'Müziğin tarzı'} placeholder={c.musicKind === 'efekt' ? 'Örnek: kalabalık salonda kısa alkış' : c.musicKind === 'jingle' ? 'Örnek: enerjik haber açılışı, vurmalı çalgılar, 120 BPM' : undefined} rows={3} hint={c.musicKind === 'efekt' ? 'Tek bir ses yazın: alkış, siren, kapı kapanması.' : c.musicKind === 'jingle' ? 'Tür, çalgılar ve tempo yazın.' : c.screen.id === 'enst' ? 'Tür, çalgılar ve tempo yazın.' : 'Tür, çalgılar, vokal ve tempo yazın.'} />
+          <div className={cn('grid gap-3', c.screen.id === 'sarki' && 'grid-cols-2')}>
             <Field label="Süre"><select value={c.duration} onChange={(e) => c.setDuration(Number(e.target.value))} className="st-input">{({ muzik: [30, 60, 90, 120, 180, 240], jingle: [10, 15, 20, 30], efekt: [1, 2, 4, 8, 15, 22] } as const)[c.musicKind].map((n) => <option key={n} value={n}>{n < 60 ? `${n} saniye` : `${String(n / 60).replace('.', ',')} dakika`}</option>)}</select></Field>
-            {c.musicKind !== 'muzik' ? null : <Field label="Söz dili"><select value={c.musicLang} onChange={(e) => c.setMusicLang(e.target.value as MusicLang)} className="st-input">{(Object.keys(MUSIC_LANGS) as MusicLang[]).map((k) => <option key={k} value={k}>{MUSIC_LANGS[k]}</option>)}</select></Field>}
+            {c.screen.id !== 'sarki' ? null : <Field label="Söz dili"><select value={c.musicLang} onChange={(e) => c.setMusicLang(e.target.value as MusicLang)} className="st-input">{(Object.keys(MUSIC_LANGS) as MusicLang[]).map((k) => <option key={k} value={k}>{MUSIC_LANGS[k]}</option>)}</select></Field>}
           </div>
-          {c.musicKind !== 'muzik' ? null : <><Field label="Şarkının konusu" hint="Sözleri AI yazsın isterseniz doldurun."><div className="flex flex-wrap gap-2"><input value={c.idea} maxLength={600} onChange={(e) => c.setIdea(e.target.value)} placeholder="Örnek: İstanbul’da sonbahar, eski bir dostluk" className="st-input min-w-[220px] flex-1" /><Button icon={Wand2} busy={c.busy === 'lyrics'} disabled={!!c.busy || c.text.trim().length < 3} onClick={() => void c.makeLyrics()}>Sözleri yaz</Button></div></Field>
-          <Field label="Sözler" hint="Boş bırakırsanız enstrümantal üretilir."><textarea rows={8} maxLength={AI_LIMITS.lyrics} value={c.lyrics} onChange={(e) => c.setLyrics(e.target.value)} placeholder={'[verse]\n…\n[chorus]\n…'} className="st-input" /></Field></>}
-          {c.musicKind === 'efekt' ? null : <p className="st-meta">Özgün müzik üretilir; var olan şarkı ya da sanatçı taklit edilmez.{c.musicKind === 'muzik' ? ' Türkçe vokali yayından önce dinleyin.' : ''}</p>}
+          {c.screen.id !== 'sarki' ? null : <><Field label="Şarkının konusu" hint="Sözleri AI yazsın isterseniz doldurun."><div className="flex flex-wrap gap-2"><input value={c.idea} maxLength={600} onChange={(e) => c.setIdea(e.target.value)} placeholder="Örnek: İstanbul’da sonbahar, eski bir dostluk" className="st-input min-w-[220px] flex-1" /><Button icon={Wand2} busy={c.busy === 'lyrics'} disabled={!!c.busy || c.text.trim().length < 3} onClick={() => void c.makeLyrics()}>Sözleri yaz</Button></div></Field>
+          <Field label="Sözler"><textarea rows={8} maxLength={AI_LIMITS.lyrics} value={c.lyrics} onChange={(e) => c.setLyrics(e.target.value)} placeholder={'[verse]\n…\n[chorus]\n…'} className="st-input" /></Field></>}
+          {c.musicKind === 'efekt' ? null : <p className="st-meta">Özgün müzik üretilir; var olan şarkı ya da sanatçı taklit edilmez.{c.screen.id === 'sarki' ? ' Türkçe vokali yayından önce dinleyin.' : ''}</p>}
         </>
       )
     case 'image':
@@ -342,10 +286,18 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
     case 'kalite':
       return (
         <>
-          <MediaDrop src={c.source?.url} kind={c.source?.kind ?? 'image'} accept={`${VIDEO_ACCEPT},${IMAGE_ACCEPT}`} title="Görsel ya da video yükle" hint="En çok 50 MB. Üretimlerinizden «Kaliteyi artır» ile de gelebilirsiniz." busy={c.busy === 'src'} pct={c.upPct} disabled={!!c.busy} onFile={(f) => void c.uploadSource(f)} onClear={() => c.setSource(null)} />
+          <MediaDrop src={c.source && c.source.kind !== 'audio' ? c.source.url : null} kind={c.source?.kind === 'video' ? 'video' : 'image'} accept={`${VIDEO_ACCEPT},${IMAGE_ACCEPT}`} title="Görsel ya da video yükle" hint="En çok 50 MB. Üretimlerinizden «Kaliteyi artır» ile de gelebilirsiniz." busy={c.busy === 'src'} pct={c.upPct} disabled={!!c.busy} onFile={(f) => void c.uploadSource(f)} onClear={() => c.setSource(null)} />
           {c.source?.kind === 'image' ? <Field label="Büyütme" htmlFor="ai-olcek"><Segmented label="Büyütme" value={String(c.scale)} onChange={(v) => c.setScale(v === '4' ? 4 : 2)} options={[{ id: '2', label: '2 kat' }, { id: '4', label: '4 kat' }]} /></Field> : null}
           {c.source?.kind === 'video' ? <Toggle checked={c.smooth} onChange={c.setSmooth} label="Daha akıcı görüntü, en çok 60 fps" /> : null}
           <p className="st-meta">Video 2 kat büyütülür ve en çok 2 dakika işlenir.</p>
+        </>
+      )
+    case 'yazi':
+      return (
+        <>
+          <MediaDrop src={c.source && c.source.kind !== 'image' ? c.source.url : null} kind={c.source?.kind === 'video' ? 'video' : 'audio'} accept={RECORD_ACCEPT} title="Ses ya da video kaydı yükle" hint="MP3, M4A, WAV, MP4, MOV; en çok 50 MB" busy={c.busy === 'src'} pct={c.upPct} disabled={!!c.busy} onFile={(f) => void c.uploadSource(f)} onClear={() => c.setSource(null)} />
+          <p className="st-meta">Kaydın ilk 15 dakikası yazılır. Sonuçta metin ve zamanlı altyazı dosyası verilir; yayından önce metni okuyun.</p>
+          <p className="st-meta">Kayıt, seçilen servise gönderilir. Gizli kaynak ya da yayımlanmamış hassas görüşme yüklemeyin.</p>
         </>
       )
     default:
@@ -353,64 +305,61 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
   }
 }
 
-function SidePreview({ c }: { c: AiStudioCtl }) {
+/** Yüklenen portre, başlangıç resmi ya da kaynak video. */
+function References({ c }: { c: AiStudioCtl }) {
   const { tab, st } = c
-  if (tab === 'avatar' || tab === 'video' || tab === 'film') {
-    const person = tab === 'avatar' ? st?.avatars?.find((a) => a.id === c.presetId) : undefined
-    const src = c.portrait?.preview || (tab === 'avatar' ? person?.url || st?.presenterUrl : null)
-    return (
-      <Panel title={tab === 'avatar' ? 'Portre' : tab === 'film' ? 'Karakter resmi' : 'Başlangıç resmi'} action={tab === 'avatar' ? null : <Pill>İsteğe bağlı</Pill>}>
-        <MediaDrop src={src} fit="cover" accept={IMAGE_ACCEPT} title={tab === 'avatar' ? 'Portre yükle' : 'Resim yükle'} hint={tab === 'video' ? 'Video bu kareden başlar.' : undefined} busy={c.busy === 'upload'} disabled={!!c.busy} onFile={(f) => void c.upload(f)} onClear={c.portrait ? () => c.setPortrait(null) : undefined} clearLabel={tab === 'avatar' ? 'Galeriden seçime dön' : 'Resmi kaldır'} />
-        <p className="st-meta mt-3">Yalnız AI ile üretilmiş ya da izni alınmış kişilerin portresi. Yüzü net, dikey fotoğraf en iyi sonucu verir.</p>
-      </Panel>
-    )
-  }
   if (tab === 'v2v' || tab === 'ceviri')
     return (
-      <Panel title={tab === 'ceviri' ? 'Ya da video yükleyin' : 'Kaynak video'}>
+      <Field label={tab === 'ceviri' ? 'Ya da video yükleyin' : 'Kaynak video'} htmlFor="ai-kaynak" hint="Yalnız yayın hakkı bize ait ya da izni alınmış videolar. YouTube videosu kullanılmaz.">
         <MediaDrop src={c.source?.kind === 'video' ? c.source.url : null} kind="video" accept={VIDEO_ACCEPT} title="Video yükle" hint="MP4, MOV, WEBM; en çok 50 MB" busy={c.busy === 'src'} pct={c.upPct} disabled={!!c.busy} onFile={(f) => void c.uploadSource(f)} onClear={() => c.setSource(null)} />
-        <p className="st-meta mt-3">Yalnız yayın hakkı bize ait ya da izni alınmış videolar. YouTube videosu kullanılmaz.</p>
-      </Panel>
+      </Field>
     )
-  return null
+  const person = tab === 'avatar' ? st?.avatars?.find((a) => a.id === c.presetId) : undefined
+  const src = c.portrait?.preview || (tab === 'avatar' ? person?.url || st?.presenterUrl : null)
+  return (
+    <Field label={tab === 'avatar' ? 'Portre' : tab === 'film' ? 'Karakter resmi, isteğe bağlı' : 'Başlangıç resmi'} htmlFor="ai-resim" hint="Yalnız AI ile üretilmiş ya da izni alınmış kişilerin portresi. Yüzü net, dikey fotoğraf en iyi sonucu verir.">
+      <MediaDrop src={src} fit="cover" accept={IMAGE_ACCEPT} title={tab === 'avatar' ? 'Portre yükle' : 'Resim yükle'} hint={tab === 'video' ? 'Video bu kareden başlar.' : undefined} busy={c.busy === 'upload'} disabled={!!c.busy} onFile={(f) => void c.upload(f)} onClear={c.portrait ? () => c.setPortrait(null) : undefined} clearLabel={tab === 'avatar' ? 'Galeriden seçime dön' : 'Resmi kaldır'} />
+    </Field>
+  )
 }
 
-const MODEL: Partial<Record<AiJobType, string>> = { video: 'Wan2.2', v2v: 'Wan2.2' }
 /** Bu araçta sorulan hak ya da izin; yayın hakkını makine doğrulamaz, editör beyan eder. */
-function rightsOf(c: AiStudioCtl): { text: string; tone?: 'ok' | 'warn' } {
-  if (c.tab === 'ceviri') return c.ownVoice ? (c.consent ? { text: 'ses klonlama izni beyan edildi', tone: 'ok' } : { text: 'ses klonlama izni beyan edilmedi', tone: 'warn' }) : { text: 'hazır ses kullanılır, klonlama yok' }
-  if (c.portrait || c.source) return { text: 'yüklenen dosyanın izni sizin sorumluluğunuzda', tone: 'warn' }
-  return { text: 'dış kaynak eklenmedi' }
+function rightsOf(c: AiStudioCtl): string | null {
+  if (c.tab === 'ceviri' && c.ownVoice) return c.consent ? 'Ses klonlama izni beyan edildi.' : null
+  return c.portrait || c.source ? 'Yüklenen dosyanın izni sizin sorumluluğunuzda.' : null
 }
 /** Neden üretilemiyor? Hepsi yolundaysa null. */
-function blockReason(c: AiStudioCtl, fromImage: boolean): string | null {
+function blockReason(c: AiStudioCtl): string | null {
+  if (c.placeBlock) return c.placeBlock
   const free = freeOf(c, c.tab)
   if (free) {
     const no = freeUnsupported(c.tab, { text: '', voiceId: c.voiceId || null, ownVoice: c.ownVoice, smooth: c.smooth })
     if (no) return no
     if (!free.ready) return `Ücretsiz servis bağlı değil (${free.missing.join(', ')}): API Merkezi → Görsel ve video.`
   }
+  if (!free && c.tab === 'yazi') return 'Yazıya dökme için API motoru açık olmalı.'
   if (!free && !c.st?.configured) return 'Üretim sunucusu bağlı değil; iş gönderilemez.'
-  if (fromImage && !c.portrait) return 'Görselden video için başlangıç resmi yükleyin.'
+  if (c.screen.id === 'gorv' && !c.portrait) return 'Görselden video için başlangıç resmi yükleyin.'
+  if (c.screen.id === 'sarki' && c.canSubmit && !c.lyrics.trim()) return 'Sözleri yazın ya da «Sözsüz» sekmesini kullanın.'
   if (c.canSubmit) return null
   if (c.tab === 'ceviri') return c.ownVoice && !c.consent ? 'Ses klonlama izni işaretlenmedi.' : 'Çevrilecek videoyu seçin.'
-  if (c.tab === 'kalite' || (c.tab === 'v2v' && c.source?.kind !== 'video')) return 'Kaynak dosyayı yükleyin.'
+  if (c.tab === 'kalite' || c.tab === 'yazi' || (c.tab === 'v2v' && c.source?.kind !== 'video')) return 'Kaynak dosyayı yükleyin.'
   return 'Metin alanı boş ya da çok kısa.'
 }
 
-function Workspace({ c }: { c: AiStudioCtl }) {
+/* ── Ayar paneli ───────────────────────────────────────────────────────── */
+function Settings({ c }: { c: AiStudioCtl }) {
+  const s = c.screen
   const t = AI_TOOLS[c.tab]
-  const g = aiGroupOf(c.tab)
   const own = c.tab === 'sunum' || c.tab === 'skec'
-  const [fromImage, setFromImage] = useState(false)
-  const image = c.tab === 'video' && (fromImage || Boolean(c.portrait))
   const [saved, setSaved] = useState<PlanDraft | null>(null)
   useEffect(() => setSaved(readDraft(c.tab)), [c.tab])
   const suffix = c.tab === 'film' && c.scenes ? ` (${c.scenes.length} sahne)` : c.tab === 'uzun' && c.longPlan ? ` (${c.longPlan.chapters.length} bölüm)` : ''
   const rate = c.st?.gpu?.costPerHr
   const free = freeOf(c, c.tab)
-  const cost = free?.reason === 'NO_FREE_SERVICE' ? 'Bu araç için ücretsiz servis yok.' : free ? `Ücretsiz servisle üretilir, para harcanmaz.${free.reason === 'QUOTA_EXHAUSTED' ? ' Hak bitti; iş sırada bekler, yenilenince üretilir.' : ''}` : !c.est ? 'Süre ve tutar metin yazılınca hesaplanır.' : `Tahmini ${formatDuration(c.est)}${rate ? `, yaklaşık ${((c.est / 3600) * rate).toFixed(2)} $` : '; tutar bilinmiyor'}. Kapalı sunucu kendiliğinden açılır.`
-  const r = rightsOf(c)
+  const paid = c.choice.on || !free
+  const cost = free?.reason === 'NO_FREE_SERVICE' ? '' : free ? `${c.est ? `Yaklaşık ${formatDuration(c.est)}. ` : ''}Ücretsiz hakla üretilir${free.reason === 'QUOTA_EXHAUSTED' ? '; hak bitti, iş sırada bekler' : ''}.` : !c.est ? 'Süre ve tutar metin yazılınca hesaplanır.' : `Tahmini ${formatDuration(c.est)}${rate ? `, yaklaşık ${((c.est / 3600) * rate).toFixed(2)} $` : '; tutar bilinmiyor'}. Kapalı sunucu kendiliğinden açılır.`
+  const rights = rightsOf(c)
   const save = () => {
     const d: PlanDraft = { text: c.text, scenes: c.scenes, longPlan: c.longPlan, character: c.character, lyrics: c.lyrics, at: Date.now() }
     if (!writeDraft(c.tab, d)) return void toast.error('Taslak kaydedilemedi; tarayıcı saklamayı kapatmış.')
@@ -418,69 +367,87 @@ function Workspace({ c }: { c: AiStudioCtl }) {
     toast.success('Plan bu tarayıcıya kaydedildi')
   }
   const restore = (d: PlanDraft) => (c.setText(d.text), c.setScenes(d.scenes), c.setLongPlan(d.longPlan), c.setCharacter(d.character), c.setLyrics(d.lyrics))
-  const Item = ({ on, title, note, onClick }: { on: boolean; title: string; note?: string; onClick: () => void }) => <button type="button" aria-pressed={on} onClick={onClick} className="st-tile p-3"><span className="st-h3 block">{title}</span>{note ? <span className="st-meta block">{note}</span> : null}</button>
+  const tabs = SCREENS.filter((x) => x.section === s.section)
+  const server = toolsState(c.st, c.loadError)
+  const submitLabel = s.id === 'sarki' ? 'Şarkıyı üret' : s.id === 'enst' ? 'Müziği üret' : c.tab === 'muzik' ? `${MUSIC_KINDS[c.musicKind].label} üret` : t.submit
   return (
-    <Columns>
-      <Column title={g.columns[0]} action={<Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => c.go('katalog')}>Türler</Button>}>
-        {g.tools.map((id) =>
-          id === 'video' ? (
-            <Fragment key={id}>
-              <Item on={c.tab === 'video' && !image} title="Metinden video" note={AI_TOOLS.video.desc} onClick={() => (setFromImage(false), c.setPortrait(null), c.go('arac', 'video'))} />
-              <Item on={c.tab === 'video' && image} title="Görselden video" note="Yüklediğiniz kareden başlar" onClick={() => (setFromImage(true), c.go('arac', 'video'))} />
-            </Fragment>
-          ) : <Item key={id} on={c.tab === id} title={{ film: 'Film / storyboard', uzun: 'Uzun video / montaj', v2v: 'Video dönüşümü' }[id as string] ?? AI_TOOLS[id].title} note={AI_TOOLS[id].desc} onClick={() => c.go('arac', id)} />,
+    <section aria-label="Üretim ayarları" className="st-pro-panel">
+      <div className="px-[18px] pt-[18px]">
+        <h1 className="mb-3.5 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-[rgb(var(--color-text))]">{s.title}</h1>
+        {s.section === 'arac' ? (
+          <select aria-label="Araç" value={s.id} onChange={(e) => c.openScreen(tabs.find((x) => x.id === e.target.value)!)} className="st-input">{tabs.map((x) => <option key={x.id} value={x.id}>{x.name}{x.planned ? ' (henüz bağlı değil)' : ''}</option>)}</select>
+        ) : (
+          <div role="group" aria-label="Üretim türü" className="flex gap-0.5 rounded-xl bg-[rgb(var(--color-surface))] p-1">
+            {tabs.map((x) => <button key={x.id} type="button" aria-pressed={x.id === s.id} onClick={() => c.openScreen(x)} className="st-pro-tab">{x.name}</button>)}
+          </div>
         )}
-      </Column>
-      <div className="flex min-w-0 flex-col gap-4">
-        {own ? c.presentation : (
-          <Column title={g.columns[1]}>
+      </div>
+      <div className="flex flex-1 flex-col gap-5 px-[18px] py-4">
+        <SourcePicker free={free} engineOff={server} kind={c.kind} pick={c.pick} onPick={c.setPick} paidName={c.choice.on ? c.choice.name ?? 'ücretli servis' : null} planned={s.planned} voice={c.tab === 'tts' ? <SpeechVoice list value={c.speechVoice} onChange={c.setSpeechVoice} /> : undefined} />
+        {s.planned ? null : own ? (
+          <>
+            {free && c.tab === 'sunum' ? <SpeechVoice value={c.speechVoice} onChange={c.setSpeechVoice} /> : null}
+            {c.presentation}
+          </>
+        ) : (
+          <>
             {saved && saved.text !== c.text ? (
-              <div className="st-inset mb-2 flex flex-wrap items-center gap-2 p-3 text-[13px]"><span className="min-w-0 flex-1">Kayıtlı plan var, {dateTr(saved.at)}</span><Button size="sm" onClick={() => restore(saved)}>Aç</Button><Button size="sm" variant="ghost" onClick={() => (writeDraft(c.tab, null), setSaved(null))}>Taslağı sil</Button></div>
+              <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-[rgb(var(--color-surface))] p-3 text-[13px]"><span className="min-w-0 flex-1">Kayıtlı plan var, {dateTr(saved.at)}</span><Button size="sm" onClick={() => restore(saved)}>Aç</Button><Button size="sm" variant="ghost" onClick={() => (writeDraft(c.tab, null), setSaved(null))}>Taslağı sil</Button></div>
             ) : null}
-            <div className="space-y-6"><ToolForm c={c} /></div>
-          </Column>
+            <ToolForm c={c} />
+            {free && c.tab === 'uzun' ? <div><LongCost c={c} /></div> : null}
+            {rights ? <p className="st-meta">{rights}</p> : null}
+            {c.text.trim() && c.tab !== 'yazi' ? <Button size="sm" variant="ghost" icon={Save} onClick={save} className="self-start">Planı kaydet</Button> : null}
+          </>
         )}
-        <SidePreview c={c} />
       </div>
-      <div className="flex min-w-0 flex-col gap-4">
-        <Column
-          title={g.columns[2]}
-          footer={own ? undefined : (
-            <div className="space-y-2">
-              <Button icon={Save} disabled={!c.text.trim()} onClick={save} className="w-full">Planı kaydet</Button>
-              {c.choice.node}
-              <PaidGate
-                key={c.tab}
-                planKey={JSON.stringify([c.choice.paid, c.musicKind, c.archive, c.tab, c.text, c.scenes, c.longPlan, c.portrait?.path, c.source?.path, c.srcVideo?.id, c.voiceId, c.presetId, c.minutes, c.duration, c.count, c.size, c.vSize, c.vQuality, c.lyrics, c.lang, c.ownVoice, c.strength, c.scale, c.smooth, c.look, c.character, c.prompt])}
-                approveLabel={g.id === 'video' ? 'Planı onayla' : g.approve}
-                submitLabel={`${c.tab === 'muzik' && c.musicKind !== 'muzik' ? `${MUSIC_KINDS[c.musicKind].label} üret` : c.tab === 'muzik' && c.lyrics.trim() ? 'Şarkıyı üret' : t.submit}${suffix}${free && !c.choice.on ? '' : ', ücretli'}`}
-                free={!!free && !c.choice.on}
-                icon={t.icon}
-                busy={c.busy === 'job'}
-                disabled={!!c.busy}
-                reason={blockReason(c, image) ?? c.choice.reason}
-                cost={c.choice.on ? c.choice.cost ?? '' : cost}
-                onSubmit={() => void c.submit()}
-              />
-            </div>
-          )}
-        >
-          {g.id === 'sunucu' ? (
-            <>
-              <Fact label="Kişi">{c.tab === 'avatar' ? (c.portrait ? 'yüklenen portre' : 'özgün, temsilî sunucu') : own ? 'ortadaki formda seçilir' : 'bu araçta yok'}</Fact>
-              <Fact label="Ses">{c.tab === 'muzik' ? (c.musicKind === 'muzik' ? 'AI vokal' : 'sözsüz') : c.voiceId ? 'izinli ses klonu' : 'hazır ses'}</Fact>
-              <Fact label="Dil">{c.tab === 'ceviri' ? TRANSLATE_LANGS[c.lang] : c.tab === 'muzik' ? (c.musicKind === 'muzik' ? MUSIC_LANGS[c.musicLang] : 'yok') : 'Türkçe'}</Fact>
-              <Fact label="İşaret">yapay zekâ ile üretildi</Fact>
-            </>
-          ) : <Fact label="Model">{c.choice.name ? c.choice.name : free ? free.providers.filter((p) => p.ready).flatMap((p) => p.models).join(', ') || 'servis bağlanınca seçilir' : MODEL[c.tab] ?? 'sunucudaki araç modeli'}</Fact>}
-          <Fact label="Süre">{c.est ? `üretim yaklaşık ${formatDuration(c.est)}` : 'metin yazılınca hesaplanır'}</Fact>
-          <Fact label="Haklar" tone={r.tone}>{r.text}</Fact>
-          <Capacity c={c} tool={c.tab} />
-          {free && c.tab === 'uzun' ? <LongCost c={c} /> : null}
-        </Column>
-        {c.library('recent')}
-      </div>
-    </Columns>
+      {own || s.planned ? null : (
+        <div className="st-pro-foot">
+          {c.choice.node}
+          <PaidGate
+            key={s.id}
+            planKey={JSON.stringify([c.choice.paid, c.pick, c.speechVoice, s.id, c.archive, c.text, c.scenes, c.longPlan, c.portrait?.path, c.source?.path, c.srcVideo?.id, c.voiceId, c.presetId, c.minutes, c.duration, c.count, c.size, c.vSize, c.vQuality, c.lyrics, c.lang, c.ownVoice, c.strength, c.scale, c.smooth, c.look, c.character, c.prompt])}
+            approveLabel="Planı onayla"
+            submitLabel={`${submitLabel}${suffix}${paid ? ', ücretli' : ''}`}
+            free={!paid}
+            icon={t.icon}
+            busy={c.busy === 'job'}
+            disabled={!!c.busy}
+            reason={blockReason(c) ?? c.choice.reason}
+            cost={c.choice.on ? c.choice.cost ?? '' : cost}
+            onSubmit={() => void c.submit()}
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* ── Araç galerisi ─────────────────────────────────────────────────────── */
+/** Aynı kapağı paylaşan sekmeler tek kartta toplanır; öbürleri kartın açıklamasında yazar. */
+const GALLERY = SCREENS.filter((s, i) => SCREENS.findIndex((x) => x.cover === s.cover) === i)
+const also = (s: Screen) => SCREENS.filter((x) => x !== s && x.cover === s.cover).map((x) => x.title.toLocaleLowerCase('tr-TR')).join(', ')
+function Gallery({ c }: { c: AiStudioCtl }) {
+  const tag = (s: Screen) => {
+    if (s.planned) return 'Bağlı değil'
+    const free = freeCapacity(c.st?.freeEngine, s.tool, undefined, { sfx: s.id === 'efekt' })
+    return !free ? null : free.ready ? 'Ücretsiz' : free.reason === 'NO_FREE_SERVICE' ? 'Servis yok' : 'Servis eksik'
+  }
+  return (
+    <ul aria-label="Tüm araçlar" className="grid grid-cols-[repeat(auto-fill,minmax(min(230px,46%),1fr))] gap-2.5">
+      {GALLERY.map((s) => (
+        <li key={s.id} className="min-w-0">
+          <button type="button" onClick={() => c.openScreen(s)} className="group flex h-full w-full flex-col rounded-2xl bg-[rgb(var(--color-card))] p-1.5 text-left hover:bg-[rgb(var(--st-hover))]">
+            <span className="block aspect-[16/10] overflow-hidden rounded-[11px] bg-[rgb(var(--color-surface))]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/media-studio/kapak/${s.cover}.jpg`} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+            </span>
+            <span className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 pt-2.5"><span className="text-[15px] font-semibold text-[rgb(var(--color-text))]">{s.title}</span>{tag(s) ? <span className={cn('text-[13px] font-medium', tag(s) === 'Ücretsiz' ? 'text-[rgb(var(--st-src-api))]' : 'text-[rgb(var(--color-muted))]')}>{tag(s)}</span> : null}</span>
+            <span className="block px-2 pb-2 pt-0.5 text-[13px] leading-[18px] text-[rgb(var(--color-muted))]">{s.desc}{also(s) ? `. Ayrıca: ${also(s)}` : ''}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -532,22 +499,40 @@ function TechDrawer({ c, open, onClose }: { c: AiStudioCtl; open: boolean; onClo
 export function AiStudioV2(c: AiStudioCtl) {
   const [tech, setTech] = useState(false)
   const [stock, setStock] = useState(false)
+  const gpu = c.st?.gpu
+  const card = !c.st ? 'okunuyor' : gpu?.podId ? GPU_LABEL[gpu.status][0].toLocaleLowerCase('tr-TR') : 'bağlı değil'
+  const views: Array<[AiView, string]> = [['arac', 'Sonuçlar'], ['katalog', 'Tüm araçlar'], ['kitaplik', 'Üretimlerim']]
   return (
     <>
       <StudioActions>
         {c.st?.freeEngine?.stock ? <Button icon={Images} onClick={() => setStock(true)}>Stok arşivi</Button> : null}
         <Button icon={Cpu} onClick={() => setTech(true)} className="max-sm:hidden">Teknik</Button>
         <IconButton icon={Cpu} label="Teknik" onClick={() => setTech(true)} className="sm:hidden" />
-        {c.view === 'kitaplik' ? <Button variant="primary" icon={Plus} onClick={() => c.go('katalog')}>Yeni üretim</Button> : <Button icon={FolderOpen} onClick={() => c.go('kitaplik')}>Üretimlerim</Button>}
       </StudioActions>
-      {!c.st && c.view !== 'katalog' ? (
-        c.loadError ? <div className="st-panel"><ErrorState text={c.loadError} onRetry={() => void c.load()} /></div> : <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-[232px]" />)}</div>
-      ) : (
-        <>
-          {c.loadError ? <Note tone="err" className="mb-4"><div className="flex flex-wrap items-center justify-between gap-2"><span>Son durum alınamadı: {c.loadError}</span><Button size="sm" onClick={() => void c.load()}>Yeniden dene</Button></div></Note> : null}
-          {c.view === 'katalog' ? <Catalog c={c} /> : c.view === 'arac' ? <Workspace c={c} /> : c.library('full')}
-        </>
-      )}
+      <div className="st-pro" data-view={c.view}>
+        <nav aria-label="Stüdyo bölümleri" className="st-pro-nav">
+          {SECTIONS.map((x) => (
+            <button key={x.id} type="button" aria-current={c.view === 'arac' && c.screen.section === x.id ? 'page' : undefined} onClick={() => c.openScreen(c.screen.section === x.id ? c.screen : SCREENS.find((s) => s.section === x.id)!)}>
+              <x.icon className="h-[22px] w-[22px]" strokeWidth={1.7} aria-hidden="true" />{x.label}
+            </button>
+          ))}
+        </nav>
+        {c.view === 'kitaplik' ? null : c.st ? <Settings c={c} /> : <section aria-label="Üretim ayarları" className="st-pro-panel gap-4 p-[18px]"><Skeleton className="h-8" /><Skeleton className="h-24" /><Skeleton className="h-56" /></section>}
+        <div className="st-pro-main">
+          <header className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 rounded-[18px] bg-[rgb(var(--color-card))] px-3.5 py-2.5">
+            <div role="group" aria-label="Görünüm" className="flex gap-1">{views.map(([id, label]) => <button key={id} type="button" aria-pressed={c.view === id} onClick={() => c.go(id, id === 'arac' ? c.tab : undefined, id === 'arac' && c.screen.planned ? c.screen.id : undefined)} className="st-pro-view">{label}</button>)}</div>
+            <div className="flex items-center gap-2 text-[13.5px] text-[rgb(var(--color-muted))]"><span>Ekran kartı: <strong className="font-semibold text-[rgb(var(--color-text))]">{card}</strong></span>{gpu?.podId ? <Button size="sm" icon={Power} busy={c.busy === 'stop'} disabled={!!c.busy} onClick={() => void c.post({ action: 'gpu-stop' }, 'stop')}>Hemen kapat</Button> : null}</div>
+          </header>
+          {!c.st ? (
+            c.loadError ? <div className="st-panel"><ErrorState text={c.loadError} onRetry={() => void c.load()} /></div> : <Skeleton className="h-[420px] rounded-[18px]" />
+          ) : (
+            <>
+              {c.loadError ? <Note tone="err"><div className="flex flex-wrap items-center justify-between gap-2"><span>Son durum alınamadı: {c.loadError}</span><Button size="sm" onClick={() => void c.load()}>Yeniden dene</Button></div></Note> : null}
+              {c.view === 'katalog' ? <Gallery c={c} /> : c.view === 'kitaplik' ? c.library('full') : c.screen.id === 'klon' ? <div className="rounded-[18px] bg-[rgb(var(--color-card))] p-5 max-sm:p-4"><VoiceClonePanel /></div> : c.library('stage')}
+            </>
+          )}
+        </div>
+      </div>
       <StockDrawer sources={c.st?.freeEngine?.stockSources ?? []} open={stock} onClose={() => setStock(false)} />
       <TechDrawer c={c} open={tech} onClose={() => setTech(false)} />
     </>

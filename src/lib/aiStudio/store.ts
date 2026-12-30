@@ -342,11 +342,12 @@ async function writeUrl(path: string, contentType: string): Promise<string> {
 }
 
 /** İşlerin çıktılarına okuma bağlantısı ekler (panel listesi için). */
-export async function withUrls(jobs: AiJob[]): Promise<Array<AiJob & { urls: string[] }>> {
+export async function withUrls(jobs: AiJob[]): Promise<Array<AiJob & { urls: string[]; madeBy: string | null }>> {
   return Promise.all(
     jobs.map(async (j) => ({
       ...j,
       api: undefined,
+      madeBy: j.api?.made?.provider ?? null,
       urls: j.status === 'hazir' ? await Promise.all(j.outputs.map((o) => readUrl(o.path).catch(() => ''))) : [],
     })),
   )
@@ -375,6 +376,11 @@ export function outputPlan(job: AiJob): AiJobOutput[] {
       ? [{ path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' }]
       : [{ path: `${base}/gorsel.jpg`, kind: 'image', contentType: 'image/jpeg' }]
   if (job.type === 'muzik') return [{ path: `${base}/sarki.mp3`, kind: 'audio', contentType: 'audio/mpeg' }]
+  if (job.type === 'yazi')
+    return [
+      { path: `${base}/metin.txt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
+      { path: `${base}/altyazi.srt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
+    ]
   if (job.type === 'uzun')
     return [
       { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },

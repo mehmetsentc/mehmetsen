@@ -4,7 +4,7 @@
  */
 import { UPLOAD_LIMITS } from './model'
 
-export type UploadPurpose = 'voice' | 'media'
+export type UploadPurpose = 'voice' | 'media' | 'record'
 export type SniffedMedia = { ext: 'wav' | 'mp3' | 'ogg' | 'webm' | 'm4a' | 'mp4' | 'mov' | 'png' | 'jpg' | 'webp'; type: string; kind: 'audio' | 'video' | 'image' }
 
 export const isUploadId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)
@@ -40,5 +40,7 @@ export function acceptFor(purpose: UploadPurpose, m: SniffedMedia | null): Sniff
     if (m.ext === 'mp4') return { ext: 'm4a', type: 'audio/mp4', kind: 'audio' }
     return null
   }
+  // Yazıya dökme: video ya da ses kaydı
+  if (purpose === 'record') return m.kind === 'image' ? null : m
   return m.kind === 'video' || m.kind === 'image' ? m : null
 }

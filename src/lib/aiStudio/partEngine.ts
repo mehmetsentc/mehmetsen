@@ -14,7 +14,7 @@ import { readWav, wavSeconds, writeWav } from '@/lib/reels/audio'
 import { parseSourceInfo, type SourceInfo } from '@/lib/reels/originalOverlay'
 import { resolveFfmpegPath } from '@/lib/reels/reelTheme'
 import { runFfmpeg } from '@/lib/story/storyCompose'
-import { LOCK, StudioError, checkedImage, englishPrompt, failOrRetry, finish, isPlayableMp4, notDone, patch, produce, produceImage, release, saveOutput, startFrame } from './apiEngine'
+import { LOCK, StudioError, checkedImage, englishPrompt, failOrRetry, finish, isPlayableMp4, notDone, patch, pickedProvider, produce, produceImage, release, saveOutput, startFrame } from './apiEngine'
 import { AI_LIMITS, MUSIC_SPAN, AVATAR_SCENE_PROMPT, DEFAULT_AVATAR_PROMPT, avatarPreset, type AiJob, type TranslateLang } from './model'
 import {
   CLIP_SECONDS, OUTRO_SECONDS, PART_FPS, PART_RATE, canvasOf, captionCues, cardArgs, clipsFor, concatList, fitTempo, freshPart, joinPartsArgs, jobCues, lastFrameArgs, longDescription,
@@ -63,16 +63,18 @@ async function pause(d: Desk): Promise<boolean> {
 }
 const keep = () => ({ lockUntil: Date.now() + LOCK })
 
-async function probe(file: string): Promise<SourceInfo> {
+async function probeLog(file: string): Promise<string> {
   const bin = await resolveFfmpegPath()
-  const log = await new Promise<string>((resolve) => {
+  return new Promise<string>((resolve) => {
     const p = spawn(bin, ['-hide_banner', '-i', file], { stdio: ['ignore', 'ignore', 'pipe'] })
     let out = ''
     p.stderr.on('data', (x: Buffer) => { if (out.length < 20_000) out += x.toString() })
     p.on('close', () => resolve(out))
     p.on('error', () => resolve(''))
   })
-  const info = parseSourceInfo(log)
+}
+async function probe(file: string): Promise<SourceInfo> {
+  const info = parseSourceInfo(await probeLog(file))
   if (!info) throw new StudioError('Kaynak dosya okunamadı; başka bir video seçin.')
   return info
 }
@@ -85,6 +87,7 @@ async function voiceFor(j: AiJob): Promise<Voice> {
   const s = await getReelVoiceSettings()
   const base = { voice: s.defaultVoice ?? null, rate: s.rate ?? undefined }
   if (j.api!.voice) return { ...base, voice: j.api!.voice }
+  if (j.input.speechVoice) return { ...base, voice: j.input.speechVoice }
   const p = (j.type === 'avatar' || j.type === 'sunum') && !j.input.imagePath ? avatarPreset(j.input.presetId ?? 'selin') : null
   if (!p) return base
   const want = p.gender === 'erkek' ? 'MALE' : 'FEMALE'
@@ -115,7 +118,7 @@ async function speak(text: string, v: Voice): Promise<{ wav: Buffer; voice?: str
 
 // ── Parçalı işler ─────────────────────────────────────────────────────────
 export async function runSteps(j: AiJob): Promise<void> {
-  return withDesk(j, (d) => (j.type === 'tts' ? runTts(d) : j.type === 'ceviri' ? runTranslate(d) : runParts(d)))
+  return withDesk(j, (d) => (j.type === 'tts' ? runTts(d) : j.type === 'ceviri' ? runTranslate(d) : j.type === 'yazi' ? runTranscribe(d) : runParts(d)))
 }
 
 async function runTts(d: Desk): Promise<void> {
@@ -333,6 +336,41 @@ async function sourceFile(d: Desk): Promise<string> {
   }
   return file
 }
+/** Kaydı yazıya döker. `null`: iş bekletildi ya da bitirildi, kayıt yazıldı; çağıran döner. */
+async function listen(d: Desk, source: string, seconds: number): Promise<Line[] | null> {
+  const { j } = d
+  await patch(j, { progress: 0.05, message: 'Konuşma yazıya dökülüyor', api: { ...keep(), tries: j.api!.tries + 1 } })
+  await d.ff(['-y', '-loglevel', 'error', '-i', source, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', at(d, 'konusma.mp3')])
+  const r = await startMedia({
+    kind: 'stt', requestId: j.id, attempt: j.api!.tries, taskId: j.id, prompt: '', width: 0, height: 0, seconds, image: null,
+    upload: { bytes: await readFile(at(d, 'konusma.mp3')), name: 'konusma.mp3', type: 'audio/mpeg' }, ...pickedProvider(j, 'stt'),
+  })
+  if (r.kind === 'file' || r.kind === 'task') { await failOrRetry(j, r.kind === 'file' ? r.provider : r.task.providerName, 'PROVIDER_ERROR'); return null }
+  if (r.kind !== 'segments') { await notDone(j, r); return null }
+  const lines = mergeSpeech(r.segments.filter((s) => s.text.trim()))
+  if (!lines.length) throw new StudioError('Kayıtta anlaşılır konuşma bulunamadı.')
+  return lines
+}
+
+async function runTranscribe(d: Desk): Promise<void> {
+  const { j } = d
+  const source = await sourceFile(d)
+  // Yalnız ses içeren kayıt da olabilir; görüntü akışı aranmaz.
+  const log = await probeLog(source)
+  const t = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
+  if (!/Stream #\d+:\d+.*Audio:/.test(log)) throw new StudioError('Kayıtta ses yok; yazıya dökülecek konuşma bulunamadı.')
+  if (!t) throw new StudioError('Kaydın süresi okunamadı; MP3, M4A, WAV ya da MP4 olarak yükleyin.')
+  const seconds = Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])
+  if (seconds > MAX_SOURCE_SECONDS) throw new StudioError('Yazıya dökme en çok 15 dakikalık kayıtlarda çalışır.')
+  const lines = await listen(d, source, seconds)
+  if (!lines) return
+  const plan = outputPlan(j)
+  j.outputs = []
+  await saveOutput(j, plan[0]!, Buffer.from(lines.map((l) => l.text.trim()).join('\n')))
+  await saveOutput(j, plan[1]!, Buffer.from(srt(lines.map((l) => ({ from: l.start, to: l.end, text: l.text })))))
+  return finish(j)
+}
+
 async function runTranslate(d: Desk): Promise<void> {
   const { j } = d
   const lang = j.input.lang ?? 'en'
@@ -342,16 +380,8 @@ async function runTranslate(d: Desk): Promise<void> {
   if (info.duration > MAX_SOURCE_SECONDS) throw new StudioError('Video çevirisi en çok 15 dakikalık videolarda çalışır.')
 
   if (j.api!.lines === undefined) {
-    await patch(j, { progress: 0.05, message: 'Konuşma yazıya dökülüyor', api: { ...keep(), tries: j.api!.tries + 1 } })
-    await d.ff(['-y', '-loglevel', 'error', '-i', source, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '48k', at(d, 'konusma.mp3')])
-    const r = await startMedia({
-      kind: 'stt', requestId: j.id, attempt: j.api!.tries, taskId: j.id, prompt: '', width: 0, height: 0, seconds: info.duration, image: null,
-      upload: { bytes: await readFile(at(d, 'konusma.mp3')), name: 'konusma.mp3', type: 'audio/mpeg' },
-    })
-    if (r.kind === 'file' || r.kind === 'task') return failOrRetry(j, r.kind === 'file' ? r.provider : r.task.providerName, 'PROVIDER_ERROR')
-    if (r.kind !== 'segments') return notDone(j, r)
-    const lines = mergeSpeech(r.segments.filter((s) => s.text.trim()))
-    if (!lines.length) throw new StudioError('Videoda anlaşılır konuşma bulunamadı.')
+    const lines = await listen(d, source, info.duration)
+    if (!lines) return
     const { translateLines } = await import('./filmPlan')
     const texts = await translateLines(lines.map((l) => l.text), lang)
     if (texts.length !== lines.length) throw new Error('çeviri cümle sayısı tutmadı')

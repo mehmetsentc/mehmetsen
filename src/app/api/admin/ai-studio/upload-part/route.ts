@@ -1,7 +1,7 @@
 /**
  * AI STÜDYO — büyük dosya yükleme (en çok 50 MB), parça parça.
  *   PUT  /api/admin/ai-studio/upload-part?u=<16 hex>&i=<sıra>   gövde: ham parça (≤ 3 MB)
- *   POST /api/admin/ai-studio/upload-part { u, parts, purpose: 'voice' | 'media' }
+ *   POST /api/admin/ai-studio/upload-part { u, parts, purpose: 'voice' | 'media' | 'record' }
  *        → parçalar depolamada birleştirilir, tür dosya başından denetlenir → { path, url, kind, bytes }
  * voice: ses klonlama örneği (ai-studio/voices/…). media: video ya da görsel (ai-studio/uploads/…).
  * Depolama kovası tarayıcıdan doğrudan yazmaya kapalı (CORS) olduğu için parçalar sunucu üzerinden geçer.
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request)
   const u = body.u
   const parts = Number(body.parts)
-  const purpose: UploadPurpose = body.purpose === 'voice' ? 'voice' : 'media'
+  const purpose: UploadPurpose = body.purpose === 'voice' || body.purpose === 'record' ? body.purpose : 'media'
   if (!isUploadId(u) || !Number.isInteger(parts) || parts < 1 || parts > maxParts()) return json({ error: 'Geçersiz yükleme', code: 'invalid' }, 400)
   const b = bucket()
   const cleanup = () => b.deleteFiles({ prefix: tmpDir(u) }).catch(() => undefined)
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
   const kind = acceptFor(purpose, sniffMedia(head))
   if (!kind) {
     await cleanup()
-    return json({ error: purpose === 'voice' ? 'Yalnız WAV, MP3, OGG, WEBM ya da M4A' : 'Yalnız MP4, MOV, WEBM video ya da PNG, JPEG, WEBP görsel', code: 'invalid' }, 400)
+    return json({ error: purpose === 'voice' ? 'Yalnız WAV, MP3, OGG, WEBM ya da M4A' : purpose === 'record' ? 'Yalnız MP4, MOV, WEBM video ya da MP3, M4A, WAV, OGG ses' : 'Yalnız MP4, MOV, WEBM video ya da PNG, JPEG, WEBP görsel', code: 'invalid' }, 400)
   }
   const path = `ai-studio/${purpose === 'voice' ? 'voices' : 'uploads'}/${Date.now()}-${randomBytes(4).toString('hex')}.${kind.ext}`
   await all.move(path)

@@ -44,7 +44,7 @@ const dlg = () => p.getByRole('dialog').last()
 
 test('anahtar girilir: yanlış anahtar açılmaz, doğrusu sınanıp başlar', T, async () => {
   await p.goto(`${O}/admin/api-merkezi/gorsel-video`)
-  await p.getByRole('heading', { name: /Zhipu/ }).waitFor()
+  await p.getByRole('heading', { name: /Cloudflare/ }).first().waitFor()
   await shot('gv-01-bos', { fullPage: true })
   const card = p.locator('section', { has: p.getByRole('heading', { name: /Cloudflare/ }) }).last()
   await card.getByRole('button', { name: 'Anahtar gir' }).click()
@@ -80,7 +80,8 @@ test('AI Stüdyo: ücretsiz servisle görsel üretir', T, async () => {
   await text.fill('a lighthouse at sunset')
   await shot('gv-05-form', { fullPage: true })
   assert.equal(await p.getByText(/ücretli/i).count(), 0)
-  await p.getByRole('button', { name: 'Planı onayla' }).click()
+  // Ücretsiz işte tek düğme vardır; onay adımı yalnız ücretli işte çıkar.
+  assert.equal(await p.getByRole('button', { name: 'Planı onayla' }).count(), 0)
   await p.getByRole('button', { name: /^Görsel üret/ }).last().click()
   await p.getByText(/Sıraya alındı/).first().waitFor()
   await p.goto(`${O}/admin/ai-studyo?tur=kitaplik`)
@@ -119,7 +120,7 @@ test('stok arşivi: arar ve projeye ekler', T, async () => {
 test('telefon genişliğinde yatay taşma yok; konsolda hata yok', T, async () => {
   await p.setViewportSize({ width: 390, height: 844 })
   await p.goto(`${O}/admin/api-merkezi/gorsel-video`)
-  await p.getByRole('heading', { name: /Zhipu/ }).waitFor()
+  await p.getByRole('heading', { name: /Cloudflare/ }).first().waitFor()
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
   await shot('gv-08-telefon')
   assert.deepEqual(errors.filter((e) => !/net::|Failed to load resource|Content Security|CORS policy/.test(e)), [])

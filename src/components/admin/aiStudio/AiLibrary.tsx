@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import type { Screen } from '@/components/media-studio/views/ai/tools'
 import { AiLibraryV2 } from '@/components/media-studio/views/ai/AiLibraryV2'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { usdText } from '@/lib/aiStudio/paid'
@@ -72,10 +73,9 @@ export function AiLibrary(props: {
   /** işin ayarlarını formda aç */
   editInForm: (j: LibJob) => void
   onCancel: (id: string) => void
-  /** Medya Stüdyosu V2: tam kitaplık, bir aracın son sonuçları ya da katalog şeridi */
-  mode?: 'full' | 'recent' | 'strip'
-  type?: AiJobType
-  openLibrary?: () => void
+  /** Medya Stüdyosu V2: tam kitaplık ya da açık ekranın sonuç alanı */
+  mode?: 'full' | 'stage'
+  screen?: Screen
 }) {
   const { active: shell } = useStudioShell()
   const router = useRouter()
@@ -249,7 +249,7 @@ export function AiLibrary(props: {
   if (shell)
     return (
       <AiLibraryV2
-        {...{ mode: props.mode ?? 'full', type: props.type, openLibrary: props.openLibrary, jobs: props.jobs, reload: props.reload, reuse: props.reuse, editInForm: props.editInForm, onCancel: props.onCancel }}
+        {...{ mode: props.mode ?? 'full', screen: props.screen, jobs: props.jobs, reload: props.reload, reuse: props.reuse, editInForm: props.editInForm, onCancel: props.onCancel }}
         {...{ list, counts, cat, setCat, folder, setFolder, status, setStatus, sort, setSort, view, setView, q, setQ, sel, setSel, toggle, folders, folderOf, folderOp, moveTo, remove, retry, toProject, toMusic, copyLink, busy, titleOf }}
         rename={(j, t) => ((titles.current[j.id] = t), rename(j))}
       />

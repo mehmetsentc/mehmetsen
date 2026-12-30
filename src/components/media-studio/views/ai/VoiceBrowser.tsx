@@ -77,9 +77,9 @@ type Use = 'all' | 'ready' | 'ALLOWED'
 const PAGE = 20
 
 /** Süzülebilir ses listesi; videoda okuyabilen sesler önce gelir. `quota` verilirse solda sağlayıcılar ve kalan haklar durur. */
-export function VoiceBrowser({ rows, player, actionLabel, onAction, busy, used, selected, selectedLabel = 'Seçili', quota, idPrefix }: { rows: VoiceRow[]; player: Player; actionLabel: string; onAction: (r: VoiceRow) => void; busy?: string | null; used?: Map<string, number>; selected?: string; selectedLabel?: string; quota?: { usage: TtsUsage | null; api: ApiVoicesResponse | null }; idPrefix: string }) {
+export function VoiceBrowser({ rows, player, actionLabel, onAction, busy, used, selected, selectedLabel = 'Seçili', quota, idPrefix, startProvider = '' }: { /** Açılışta süzülen sağlayıcı */ startProvider?: string; rows: VoiceRow[]; player: Player; actionLabel: string; onAction: (r: VoiceRow) => void; busy?: string | null; used?: Map<string, number>; selected?: string; selectedLabel?: string; quota?: { usage: TtsUsage | null; api: ApiVoicesResponse | null }; idPrefix: string }) {
   const [q, setQ] = useState('')
-  const [provider, setProvider] = useState('')
+  const [provider, setProvider] = useState(startProvider)
   const [gender, setGender] = useState<Gender>('all')
   const [use, setUse] = useState<Use>('all')
   const [limit, setLimit] = useState(PAGE)

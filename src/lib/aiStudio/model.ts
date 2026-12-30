@@ -18,9 +18,11 @@
  *            (yavaş yakınlaşma) + altyazı + açıklama (bölüm zamanlarıyla) + kapak görseli
  *   sunum  — spikerli haber sunumu (dikey): AI spiker + haber fotoğrafları / AI görseller, bölünmüş ekran,
  *            manşet bandı, altyazı, logo, kapanış kartı (bkz. presentation.ts)
+ *   yazi   — kayıttaki konuşmayı yazıya dökme: metin + altyazı dosyası (yalnız API motoru)
  *   skec   — çizgi skeç: kütüphaneden özgün karakterler, karakter başına ses, yüz ifadeleri, altyazı
  */
 
+import { parseApiVoice } from '@/lib/reels/apiVoiceRules'
 import { tidyScriptPunctuation } from '@/lib/reels/spokenScriptRules'
 import {
   PRESENTATION_LIMITS,
@@ -36,7 +38,7 @@ import {
   type SunumPlan,
 } from './presentation'
 
-export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun', 'sunum', 'skec'] as const
+export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun', 'sunum', 'skec', 'yazi'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
 /**
@@ -50,7 +52,7 @@ export const isQueuedJob = (s: AiJobStatus) => s === 'sirada' || s === 'bekliyor
 export const isRunningJob = (s: AiJobStatus) => s === 'calisiyor' || s === 'uretiliyor'
 export const isLiveJob = (s: AiJobStatus) => isQueuedJob(s) || isRunningJob(s)
 /** Ücretsiz API motorunun üretebildiği türler; yalnız `v2v` için ücretsiz servis yok. */
-export const API_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'kalite', 'muzik', 'uzun', 'sunum', 'skec'] as const
+export const API_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'kalite', 'muzik', 'uzun', 'sunum', 'skec', 'yazi'] as const
 export const isApiJobType = (t: AiJobType): t is (typeof API_JOB_TYPES)[number] => (API_JOB_TYPES as readonly string[]).includes(t)
 
 export const AI_JOB_LABEL: Record<AiJobType, string> = {
@@ -66,6 +68,7 @@ export const AI_JOB_LABEL: Record<AiJobType, string> = {
   uzun: 'Uzun video (YouTube)',
   sunum: 'Spikerli haber',
   skec: 'Çizgi skeç',
+  yazi: 'Yazıya dökme',
 }
 
 export const AI_STATUS_LABEL: Record<AiJobStatus, string> = {
@@ -260,6 +263,10 @@ export interface AiJobInput {
   archive?: boolean
   /** Kullanıcının bu iş için onayladığı ücretli servis, model ve azami toplam tutar. Yoksa iş yalnız ücretsiz servisle üretilir. */
   paid?: { provider: string; model: string; maxUsd: number }
+  /** Kullanıcının bu iş için seçtiği ücretsiz servis. Boşsa sistem seçer; seçiliyse başka servise geçilmez. */
+  provider?: string
+  /** Kullanıcının bu iş için seçtiği okuma sesi (Google adı ya da API Merkezi sesi). Boşsa Seslendirme ayarlarındaki genel ses okur. */
+  speechVoice?: string
   /** uzun: hedef süre (dk) */
   minutes?: number
   /** uzun: AI bölüm planı */
@@ -357,7 +364,7 @@ export const AI_LIBRARY_CATS = [
   { id: 'sunum', label: 'Spikerli haber ve skeç', types: ['sunum', 'skec'] },
   { id: 'avatar', label: 'Konuşan avatar', types: ['avatar'] },
   { id: 'gorsel', label: 'Görseller', types: ['image'] },
-  { id: 'ses', label: 'Seslendirme', types: ['tts'] },
+  { id: 'ses', label: 'Seslendirme', types: ['tts', 'yazi'] },
   { id: 'muzik', label: 'Şarkı / müzik', types: ['muzik'] },
   { id: 'kalite', label: 'Kalite artırma', types: ['kalite'] },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; types: readonly AiJobType[] }>
@@ -431,6 +438,13 @@ export function isAllowedMediaPath(v: unknown): v is string {
     !v.includes('..')
   )
 }
+/** Yazıya dökülecek kayıt: video ya da ses. */
+export function isAllowedRecordPath(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= 200 && /^ai-studio\/(uploads|out)\/[A-Za-z0-9._\-/]+\.(mp4|mov|webm|mp3|wav|m4a|ogg)$/.test(v) && !v.includes('..')
+}
+/** Bu türlerde konuşma Türkçedir; okuma sesi iş başına seçilebilir. */
+export const SPEECH_VOICE_TYPES: readonly AiJobType[] = ['tts', 'avatar', 'film', 'uzun', 'sunum']
+export const isSpeechVoice = (v: unknown): v is string => typeof v === 'string' && (/^tr-TR-[A-Za-z0-9-]{2,60}$/.test(v) || parseApiVoice(v) !== null)
 export const isVideoPath = (p: string) => /\.(mp4|mov|webm)$/i.test(p)
 
 /** Uzun video planını doğrular (AI çıktısı ya da editörün düzelttiği). */
@@ -490,7 +504,16 @@ export function parseScenes(v: unknown): FilmScene[] | null {
 
 export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   const r = parseJob(body)
-  if (!r.ok || body.paid === undefined || body.paid === null) return r
+  if (!r.ok) return r
+  if (body.speechVoice != null && body.speechVoice !== '' && SPEECH_VOICE_TYPES.includes(r.type)) {
+    if (!isSpeechVoice(body.speechVoice)) return { ok: false, error: 'Geçersiz okuma sesi' }
+    r.input.speechVoice = body.speechVoice
+  }
+  if (body.paid === undefined || body.paid === null) {
+    if (body.provider == null || body.provider === '') return r
+    if (typeof body.provider !== 'string' || !/^[a-z0-9-]{2,64}$/.test(body.provider)) return { ok: false, error: 'Geçersiz servis seçimi' }
+    return { ...r, input: { ...r.input, provider: body.provider } }
+  }
   const p = body.paid as Record<string, unknown>
   const maxUsd = Number(p.maxUsd)
   const valid = typeof p.provider === 'string' && /^[a-z0-9-]{2,64}$/.test(p.provider) && typeof p.model === 'string' && /^[\w.:/@-]{1,160}$/.test(p.model) && Number.isFinite(maxUsd) && maxUsd >= 0 && maxUsd <= 1000
@@ -594,6 +617,10 @@ function parseJob(body: Record<string, unknown>): ParsedJob {
     const skecPlan = parseSkecPlan(body.skecPlan, cast.length)
     return { ok: true, type, input: { text, cast, showTitle: body.showTitle !== false, videoSize: 'dikey', ...(skecPlan ? { skecPlan } : {}) } }
   }
+  if (type === 'yazi') {
+    if (!isAllowedRecordPath(body.sourcePath)) return { ok: false, error: 'Yazıya dökülecek kaydı yükleyin' }
+    return { ok: true, type, input: { text: clean(body.text, 80) || 'Yazıya dökme', sourcePath: body.sourcePath } }
+  }
   if (type === 'ceviri') {
     const id = typeof body.videoItemId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(body.videoItemId) ? body.videoItemId : null
     const up = isAllowedMediaPath(body.sourcePath) && isVideoPath(body.sourcePath) ? body.sourcePath : null
@@ -649,6 +676,7 @@ export function estimateSeconds(type: AiJobType, input: AiJobInput): number {
   if (type === 'video') return 120 + (input.videoQuality === 'iyi' ? 40 : 25) * 7
   if (type === 'film') return 180 + (input.scenes?.length ?? 8) * (25 * 7 + 15)
   if (type === 'ceviri') return 240
+  if (type === 'yazi') return 60
   if (type === 'v2v') return 150 + 2 * 25 * 8
   if (type === 'kalite') return 90
   if (type === 'muzik') return 120 + (input.duration ?? 60) * 0.6

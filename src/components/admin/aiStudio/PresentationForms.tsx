@@ -46,6 +46,8 @@ function jobToast(d: Record<string, unknown>) {
 
 export function SunumForm(props: {
   busy: string | null
+  /** Yeni ekran: seçilen üretim yeri üretemiyorsa nedeni */
+  block?: string | null
   configured: boolean
   engine?: EngineStatus | null
   /** Ücretsiz motorun bu araçtaki durumu; motor kapalıysa null */
@@ -97,7 +99,7 @@ export function SunumForm(props: {
   const est = (free ? freeEstimate : estimateSeconds)('sunum', { text: base.text, sunumPlan: plan ?? undefined })
   const chars = plan ? plan.beats.reduce((n, b) => n + b.text.length, 0) : 0
 
-  if (shell) return <SunumFormV2 {...{ choice, busy, configured, free, voices, avatars, characters, q, setQ, hits, setHits, news, setNews, text, setText, presetId, setPresetId, charId, setCharId, voiceId, setVoiceId, plan, setPlan, photoCount, search, makePlan, submit, patch, remove, ready, est, chars }} />
+  if (shell) return <SunumFormV2 {...{ block: props.block, choice, busy, configured, free, voices, avatars, characters, q, setQ, hits, setHits, news, setNews, text, setText, presetId, setPresetId, charId, setCharId, voiceId, setVoiceId, plan, setPlan, photoCount, search, makePlan, submit, patch, remove, ready, est, chars }} />
 
   return (
     <div className="space-y-4">
@@ -231,7 +233,7 @@ export function SunumForm(props: {
 
 export type CastRow = SkecCast & { preset: boolean }
 
-export function SkecForm(props: { engine?: EngineStatus | null; busy: string | null; configured: boolean; free: FreeCapacity | null; post: Post; voices: Voice[]; cast: CastRow[]; reload: () => void }) {
+export function SkecForm(props: { block?: string | null; engine?: EngineStatus | null; busy: string | null; configured: boolean; free: FreeCapacity | null; post: Post; voices: Voice[]; cast: CastRow[]; reload: () => void }) {
   const { active: shell } = useStudioShell()
   const { busy, configured, free, post, voices, cast, reload } = props
   const [idea, setIdea] = useState('')
@@ -277,7 +279,7 @@ export function SkecForm(props: { engine?: EngineStatus | null; busy: string | n
   const ready = idea.trim().length >= 10 && picked.length >= 2
   const est = (free ? freeEstimate : estimateSeconds)('skec', { text: idea, cast: picked, skecPlan: plan ?? undefined })
 
-  if (shell) return <SkecFormV2 {...{ choice, busy, configured, free, voices, cast, idea, setIdea, picked, showTitle, setShowTitle, plan, setPlan, draft, setDraft, toggle, patchCast, makePlan, submit, saveDraft, del, patchLine, ready, est }} />
+  if (shell) return <SkecFormV2 {...{ block: props.block, choice, busy, configured, free, voices, cast, idea, setIdea, picked, showTitle, setShowTitle, plan, setPlan, draft, setDraft, toggle, patchCast, makePlan, submit, saveDraft, del, patchLine, ready, est }} />
 
   return (
     <div className="space-y-4">

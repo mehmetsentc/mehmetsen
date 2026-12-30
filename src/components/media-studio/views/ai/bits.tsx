@@ -65,7 +65,7 @@ export function PersonPicker({ label, hint, avatars, characters, selected, onAva
         <span className="st-label mb-0">{label}</span>
         {people.length > MAX ? <Button size="sm" variant="ghost" icon={Grid2X2} className="-mr-3" onClick={() => setOpen(true)}>Tümü ({people.length})</Button> : null}
       </div>
-      {people.length ? <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{first.map((p) => <PersonTile key={p.key} p={p} on={p.key === selected} small />)}</div> : <p className="st-meta">Henüz seçilebilir kişi yok.</p>}
+      {people.length ? <div className="grid grid-cols-3 gap-2">{first.map((p) => <PersonTile key={p.key} p={p} on={p.key === selected} small />)}</div> : <p className="st-meta">Henüz seçilebilir kişi yok.</p>}
       {hint ? <p className="st-meta mt-1.5">{hint}</p> : null}
       <Drawer open={open} onClose={() => setOpen(false)} title={label} width={560}>
         <div className="mb-4 flex flex-wrap gap-3">
@@ -79,7 +79,7 @@ export function PersonPicker({ label, hint, avatars, characters, selected, onAva
 }
 
 /** Dosya seçme alanı: tıklayınca dosya penceresi, üstüne bırakınca yükleme. Yüklü dosya varsa önizleme. */
-export function MediaDrop({ src, kind = 'image', accept, onFile, onClear, busy, pct, disabled, title, hint, fit = 'contain', clearLabel = 'Dosyayı kaldır' }: { src?: string | null; kind?: 'image' | 'video'; accept: string; onFile: (f: File) => void; onClear?: () => void; busy?: boolean; pct?: number | null; disabled?: boolean; title: string; hint?: string; fit?: 'cover' | 'contain'; clearLabel?: string }) {
+export function MediaDrop({ src, kind = 'image', accept, onFile, onClear, busy, pct, disabled, title, hint, fit = 'contain', clearLabel = 'Dosyayı kaldır' }: { src?: string | null; kind?: 'image' | 'video' | 'audio'; accept: string; onFile: (f: File) => void; onClear?: () => void; busy?: boolean; pct?: number | null; disabled?: boolean; title: string; hint?: string; fit?: 'cover' | 'contain'; clearLabel?: string }) {
   const ref = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const label = busy ? (pct != null ? `Yükleniyor %${Math.round(pct * 100)}` : 'Yükleniyor') : src ? 'Değiştir' : title
@@ -101,19 +101,19 @@ export function MediaDrop({ src, kind = 'image', accept, onFile, onClear, busy, 
       }} />
       {src ? (
         <>
-          <div className="relative mx-auto flex max-h-[340px] items-center justify-center overflow-hidden rounded-lg bg-[rgb(var(--st-navy))]">
+          {kind === 'audio' ? <audio src={src} controls aria-label="Yüklenen kayıt" className="w-full" /> : <div className="relative mx-auto flex max-h-[340px] items-center justify-center overflow-hidden rounded-lg bg-[rgb(var(--st-navy))]">
             {kind === 'video' ? <video src={src} controls playsInline className="max-h-[340px] w-full object-contain" /> : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={src} alt="Seçilen görsel" className={cn('max-h-[340px] w-full', fit === 'cover' ? 'object-cover object-top' : 'object-contain')} />
             )}
-          </div>
+          </div>}
           <div className="mt-3 flex gap-2">
             <Button className="flex-1" icon={Upload} busy={busy} disabled={disabled} onClick={() => ref.current?.click()}>{label}</Button>
             {onClear ? <IconButton icon={Trash2} label={clearLabel} onClick={onClear} /> : null}
           </div>
         </>
       ) : (
-        <button type="button" disabled={disabled || busy} onClick={() => ref.current?.click()} className={cn('flex min-h-[148px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center disabled:opacity-60', over ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-[rgb(var(--border-strong))] hover:bg-[rgb(var(--color-surface))]')}>
+        <button type="button" disabled={disabled || busy} onClick={() => ref.current?.click()} className={cn('flex min-h-[112px] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center disabled:opacity-60', over ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-[rgb(var(--border-strong))] hover:bg-[rgb(var(--color-surface))]')}>
           {kind === 'video' ? <Film className="h-6 w-6 text-[rgb(var(--color-muted))]" aria-hidden="true" /> : <Upload className="h-6 w-6 text-[rgb(var(--color-muted))]" aria-hidden="true" />}
           <span className="text-[14px] font-semibold text-[rgb(var(--color-text))]">{label}</span>
           {hint ? <span className="st-meta">{hint}</span> : null}

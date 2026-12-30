@@ -52,7 +52,7 @@ import {
 
 import { downloadStock, engineStatus, mediaEngineOn, searchStock } from '@/lib/apiCenter/media'
 import { ApiCenterError } from '@/lib/apiCenter/types'
-import { freeCapacity, freeEstimate, freeUnsupported } from '@/lib/aiStudio/freeCapacity'
+import { freeCapacity, freeEstimate, freeUnsupported, providerProblem, serviceKind } from '@/lib/aiStudio/freeCapacity'
 import { paidKind, usdText } from '@/lib/aiStudio/paid'
 import { NO_SERVICE, advanceApiJob, checkedImage, createApiJob, isDueApiJob, isPlayableMp4, quoteJob, runDueApiJobs } from '@/lib/aiStudio/apiEngine'
 
@@ -62,10 +62,13 @@ export const maxDuration = 300
 
 /** Ücretsiz motor açıkken bütün işler ona gider; yapılamıyorsa neden döner (ücretli GPU'ya sessizce geçilmez). */
 async function apiEngineFor(type: AiJobType, input: AiJobInput = { text: '' }): Promise<{ on: boolean; error?: string }> {
-  if (!mediaEngineOn()) return input.paid ? { on: true, error: 'AI servisleri kapalı; ücretli iş gönderilemez.' } : { on: false }
+  if (!mediaEngineOn()) return input.paid ? { on: true, error: 'AI servisleri kapalı; ücretli iş gönderilemez.' } : type === 'yazi' ? { on: true, error: 'Yazıya dökme için API motoru açık olmalı.' } : { on: false }
   const no = freeUnsupported(type, input)
   if (no) return { on: true, error: no }
-  const c = freeCapacity(await engineStatus(), type, input.sourcePath ? isVideoPath(input.sourcePath) : undefined, { sfx: input.musicKind === 'efekt', paid: input.paid ? paidKind(type, input) : null })
+  const status = await engineStatus()
+  const c = freeCapacity(status, type, input.sourcePath ? isVideoPath(input.sourcePath) : undefined, { sfx: input.musicKind === 'efekt', paid: input.paid ? paidKind(type, input) : null })
+  const picked = input.paid ? null : providerProblem(status, serviceKind(type, { sourceIsVideo: isVideoPath(input.sourcePath ?? ''), sfx: input.musicKind === 'efekt' }), input.provider)
+  if (picked) return { on: true, error: picked }
   if (!c || c.ready) return { on: true }
   return { on: true, error: `${NO_SERVICE} Eksik: ${c.missing.join(', ')}.` }
 }
