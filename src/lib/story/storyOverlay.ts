@@ -12,6 +12,7 @@ import path from 'node:path'
 import { createCanvas, GlobalFonts, loadImage, type SKRSContext2D } from '@napi-rs/canvas'
 import { FRAMES, STYLE_THEME, type Frame, type StoryStyle, type StoryTimeline } from './storyProject'
 import { overlayStates, type OverlayState, type SceneMeta } from './storyStates'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 export const FONT_CAP = 'NaHaberStoryXB'
 export const FONT_NOTE = 'NaHaberStoryMD'
@@ -561,7 +562,8 @@ export async function composeOutroStill(o: { style: StoryStyle; outFile: string;
   const unit = Math.min(W, H)
   const logoSize = Math.round(unit * (vertical ? 0.12 : 0.11))
   const cy = H * 0.5
-  try {
+  const closed = isPublicSiteClosed()
+  if (!closed) try {
     const logo = await loadImage(await fs.readFile(path.join(root, 'src/lib/reels/assets/brand/logo-mark.png')))
     ctx.globalAlpha = 0.92
     ctx.drawImage(logo, W / 2 - logoSize / 2, cy - logoSize * 0.85, logoSize, logoSize)
@@ -574,7 +576,7 @@ export async function composeOutroStill(o: { style: StoryStyle; outFile: string;
   ctx.textBaseline = 'middle'
   ctx.fillStyle = 'rgba(255,255,255,0.78)'
   ctx.font = `${Math.round(unit * 0.045)}px ${FONT_NOTE}`
-  ctx.fillText('nahaber.com', W / 2, cy + logoSize * 0.55)
+  ctx.fillText(closed ? 'Takipte kalın' : 'nahaber.com', W / 2, closed ? cy : cy + logoSize * 0.55)
   await fs.writeFile(o.outFile, await canvas.encode('jpeg', 90))
 }
 

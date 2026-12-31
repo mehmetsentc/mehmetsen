@@ -11,6 +11,7 @@ import 'server-only'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import {
+  houseText,
   FONT_MD, FONT_XB, MUTED, NAVY, NAVY2, RED, STYLE_ACCENT, WHITE,
   brandBackground, drawCover, ensureFonts, loadBrand, roundRectPath, slantPath, wordmark, wordmarkWidth,
   type Brand, type ReelStyle,
@@ -43,6 +44,7 @@ const GRID_TOP = 240
 const GRID_BOTTOM = 1680
 
 export function logoRow(ctx: SKRSContext2D, brand: Brand, y: number, size = 92, pill = false): void {
+  if (brand.sig) return
   const ws = Math.round(size * 0.6)
   const ww = wordmarkWidth(ctx, ws)
   const w = size + 20 + ww
@@ -96,7 +98,7 @@ function footer(ctx: SKRSContext2D): void {
   ctx.font = `30px ${FONT_MD}`
   ctx.fillStyle = MUTED
   ctx.textBaseline = 'top'
-  const u = 'nahaber.com'
+  const u = houseText('nahaber.com')
   ctx.fillText(u, LEFT, GRID_BOTTOM - 70)
 }
 

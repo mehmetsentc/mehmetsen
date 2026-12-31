@@ -258,7 +258,7 @@ export function useHeaderNotifications() {
       }
     }
     void fetchCount()
-    const interval = setInterval(fetchCount, 2 * 60 * 1000)
+    const interval = setInterval(() => { if (!document.hidden) void fetchCount() }, 2 * 60 * 1000)
     // UI-OS-1: onay/red sonrası zil rozeti 2 dk beklemeden tazelenir (ek okuma yalnız mutasyonda)
     const off = onNewsCountsChanged(() => void fetchCount())
     return () => {

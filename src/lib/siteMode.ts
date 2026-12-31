@@ -65,6 +65,18 @@ const OPEN_FILES =
   '.*\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf|css|js|json|txt|html|webmanifest|mp4|webm|mov|mp3|m4a|wav)$'
 export const CLOSED_SOURCE = `/((?!(?:${OPEN_PREFIXES.join('|')})(?:/|$)|${OPEN_FILES}).*)`
 
+/**
+ * Yalnız gazete okurunun kullandığı API'ler: kapalıyken veritabanına ulaşmadan 410 döner.
+ * Panel, SaaS, işçiler, platform bildirimleri (webhook, veri silme) ve medya adresleri bu listeye girmez.
+ */
+export const CLOSED_API_PREFIXES = [
+  'ads', 'advertiser', 'authors', 'boxoffice', 'city/news', 'contact', 'debug/feed-pool', 'eczane', 'feed',
+  'finance/bist', 'football/squad', 'football/standings', 'games', 'home', 'jobs/classified', 'marketplace', 'museums',
+  'news/engagement', 'news/on-this-day', 'news/top', 'public', 'publishers', 'rss', 'skor',
+  'sports/scoreboard', 'sports/transfermarkt', 'ugc', 'users/profile',
+] as const
+export const CLOSED_API_PAGE = '/api/kapali'
+
 /** OAuth dönüşleri www'de kayıtlı; oturum ve bağlama çerezi panel adresinde. Sorgu aynen taşınır. */
 const OAUTH_CALLBACKS = [
   '/api/admin/social/oauth/:platform/callback',
@@ -87,7 +99,10 @@ export function closedSiteRedirects(panelOrigin = PANEL_ORIGIN) {
 
 export function closedSiteRewrites() {
   return hostVariants(ALL_PUBLIC).flatMap((has) =>
-    ['/', CLOSED_SOURCE].map((source) => ({ source, has, destination: CLOSED_PAGE })),
+    [
+      ...['/', CLOSED_SOURCE].map((source) => ({ source, has, destination: CLOSED_PAGE })),
+      ...CLOSED_API_PREFIXES.flatMap((p) => [`/api/${p}`, `/api/${p}/:path*`].map((source) => ({ source, has, destination: CLOSED_API_PAGE }))),
+    ],
   )
 }
 

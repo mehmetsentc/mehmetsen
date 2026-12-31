@@ -46,7 +46,6 @@ Tek tanım kaynağı: `src/lib/admin/adminNav.ts`. Yan menü, sekme satırı, ü
 | Sekme | Adres | Yer |
 |---|---|---|
 | Etkinlikler | `/admin/events` | Sekme satırı |
-| Eczaneler | `/admin/eczaneler` | Sekme satırı |
 | İş İlanları | `/admin/is-ilanlari` | Sekme satırı |
 | İş Kariyer | `/admin/job-classifieds` | «Diğer» menüsü |
 

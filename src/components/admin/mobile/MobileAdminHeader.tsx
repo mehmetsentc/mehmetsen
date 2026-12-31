@@ -20,7 +20,6 @@ const NESTED_TITLES: { prefix: string; title: string; backHref: string }[] = [
   { prefix: '/admin/crawler', title: 'Haber Toplama', backHref: '/admin/menu' },
   { prefix: '/admin/inbox', title: 'Mail Kutusu', backHref: '/admin/menu' },
   { prefix: '/admin/submissions', title: 'Gönderiler', backHref: '/admin/menu' },
-  { prefix: '/admin/eczaneler', title: 'Nöbetçi Eczaneler', backHref: '/admin/menu' },
   { prefix: '/admin/is-ilanlari', title: 'İş İlanları', backHref: '/admin/menu' },
   { prefix: '/admin/job-classifieds', title: 'İş Kariyer', backHref: '/admin/menu' },
   { prefix: '/admin/archive', title: 'Arşiv', backHref: '/admin/menu' },

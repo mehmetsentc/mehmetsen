@@ -607,7 +607,7 @@ export function ManualShareFlow({
             <div role="radiogroup" aria-label="Videoda imza" className="flex flex-wrap items-center gap-2">
               <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">İmza:</p>
               <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
-                {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([v, l]) => (
+                {([['nahaber', 'Hesabın adı'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([v, l]) => (
                   <button
                     key={v}
                     type="button"
@@ -626,7 +626,7 @@ export function ManualShareFlow({
                   <input value={sig.handle} maxLength={31} onChange={(e) => setSig((c) => ({ ...c, handle: e.target.value }))} placeholder="@kullanici" className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
                 </div>
               ) : null}
-              {sig.mode !== 'nahaber' ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Bu imzayla ayrı video üretilir; NaHaber logosu, adresi ve bağlantısı olmaz.</p> : null}
+              {sig.mode !== 'nahaber' ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Bu imzayla ayrı video üretilir; hesabın adı yazılmaz.</p> : null}
             </div>
           )}
           {/* NE ZAMAN: hemen ya da planla */}

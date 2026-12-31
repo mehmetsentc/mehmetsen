@@ -26,6 +26,7 @@ export type ReelMedia =
 export * from './reelOptions'
 import type { ReelIntro, ReelOutro, ReelStyle } from './reelOptions'
 import { INTRO_SECONDS } from './reelOptions'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 export const NAVY = '#071530'
 export const NAVY2 = '#0d2147'
@@ -80,6 +81,7 @@ export type VideoSignature = { mode: 'nahaber' | 'none' | 'custom'; name?: strin
 
 /** Videoda imza: NaHaber (varsayılan) · imzasız · özel ad. Logo yerine adın baş harfi ya da boş görsel. */
 export async function signatureBrand(base: Brand, sig: VideoSignature | null | undefined): Promise<Brand> {
+  // gazete kapalıyken varsayılan imza markasızdır; hesabın adı paylaşımda basılır (social/accountWatermark.ts)
   if (!sig || sig.mode === 'nahaber') return base
   const name = sig.mode === 'custom' ? (sig.name?.trim() || null) : null
   const handle = sig.mode === 'custom' ? (sig.handle?.trim().replace(/^@/, '') || null) : null
@@ -126,6 +128,7 @@ export function brandWordWidth(ctx: SKRSContext2D, brand: Brand, size: number): 
 }
 
 export async function loadBrand(root: string): Promise<Brand> {
+  if (isPublicSiteClosed()) return signatureBrand({} as Brand, { mode: 'none' })
   const dir = path.join(root, 'src/lib/reels/assets/brand')
   return {
     tile: await loadImage(await fs.readFile(path.join(dir, 'logo-tile.png'))),
@@ -186,7 +189,11 @@ export function drawCover(
   ctx.drawImage(img as Image, (img.width - sw) * panX, (img.height - sh) * panY, sw, sh, dx, dy, dw, dh)
 }
 
+/** Kapaklarda ve tasarımlarda sabit yazılan marka adı / adresi: gazete kapalıyken yazılmaz. */
+export const houseText = (text: string): string => (isPublicSiteClosed() ? '' : text)
+
 export function wordmark(ctx: SKRSContext2D, x: number, y: number, size: number, alpha = 1): number {
+  if (isPublicSiteClosed()) return 0
   ctx.save()
   ctx.globalAlpha *= alpha
   ctx.font = `${size}px ${FONT_XB}`
@@ -202,6 +209,7 @@ export function wordmark(ctx: SKRSContext2D, x: number, y: number, size: number,
 }
 
 export function wordmarkWidth(ctx: SKRSContext2D, size: number): number {
+  if (isPublicSiteClosed()) return 0
   ctx.font = `${size}px ${FONT_XB}`
   return ctx.measureText('NaHaber').width
 }

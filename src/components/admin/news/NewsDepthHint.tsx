@@ -12,7 +12,7 @@ export function NewsDepthHint({ title, summary, content }: { title: string; summ
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
       <div className="space-y-0.5">
         <p className="font-bold">Haber bilgi puanı: {d.score}/100 · düşük</p>
-        <p>Haberde yeterli bilgi yok; yapay zekâ olmayan bilgiyi uydurmaz. Araştırıp «İçerik» alanına ekleyin.</p>
+        <p>Haberde yeterli bilgi yok; yapay zekâ olmayan bilgiyi uydurmaz. Araştırıp «Haber metni» alanına ekleyin.</p>
         {d.missing.length ? <p className="text-[rgb(var(--color-muted))]">Bulunamayan: {d.missing.join(', ')}</p> : null}
       </div>
     </div>

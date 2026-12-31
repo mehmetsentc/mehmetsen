@@ -6,6 +6,8 @@ import {
   CLOSED_PAGE, CLOSED_SOURCE, closedSiteHeaders, closedSiteRedirects, closedSiteRewrites,
   fullStoryCta, isPanelHost, isPublicSiteClosed, publicShareLink,
 } from './siteMode'
+import { existsSync } from 'node:fs'
+import { CLOSED_API_PAGE, CLOSED_API_PREFIXES } from './siteMode'
 import { withSocialUtm } from './social/utm'
 import { digestCaption } from './reels/digestService'
 import { getCitySlugFromHost } from './cityHost'
@@ -31,6 +33,17 @@ describe('SITE-CLOSED', () => {
 
   it.each(['/api/health', '/api/social/webhooks/meta', '/api/og/social/abc', '/api/img', '/_next/static/chunks/a.js', '/_next/image', '/__/auth/handler', '/gizlilik', '/aydinlatma-metni', '/ayarlar/kosullar', '/sosyal-hesap-veri-silme', '/settings/account/delete', '/ayarlar/hesap/sil', '/settings/social', '/robots.txt', '/ads.txt', '/yandex_8bdd4d12e6de027f.html', '/brand/icon-192.png', '/reels/x.mp4', '/sw.js', '/yakinda.html'])(
     'açık kalır: %s', (p) => expect(closed('www.nahaber.com', p)).toBe(false))
+
+  it('okur API\'leri veritabanına ulaşmadan kapanır, gerçek klasörlere karşılık gelir', () => {
+    const dest = (path: string) => (closedSiteRewrites() as Rule[]).find((r) => hit(r, 'www.nahaber.com', path))?.destination ?? null
+    for (const p of CLOSED_API_PREFIXES) expect(existsSync(`src/app/api/${p}`), p).toBe(true)
+    for (const p of ['/api/feed/home', '/api/feed/v2/reader/x', '/api/city/news', '/api/news/top', '/api/rss', '/api/public/news-list']) expect(dest(p), p).toBe(CLOSED_API_PAGE)
+  })
+
+  it.each(['/api/admin/news', '/api/cron/social-automation', '/api/social-studio/workspaces', '/api/gateway/v1/status', '/api/search', '/api/img', '/api/news/view', '/api/events/sync', '/api/reels/music/x', '/api/social/webhooks/tiktok', '/api/social/compliance/meta/deletion', '/api/auth/cms-sync', '/api/publisher-studio/mine', '/api/ai-studio/worker', '/api/kapali'])(
+    'panel, SaaS ve işçi API\'si açık kalır: %s', (p) => {
+      for (const h of ['www.nahaber.com', 'admin.nahaber.com']) expect(closed(h, p)).toBe(false)
+    })
 
   it('panel kendi adresinde açık, gazete orada da kapalı', () => {
     for (const p of ['/admin', '/admin/news', '/giris', '/social-studio/x']) expect(closed('admin.nahaber.com', p)).toBe(false)

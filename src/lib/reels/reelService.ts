@@ -75,6 +75,8 @@ import { mergeSiblings } from '@/lib/news/sameEvent'
 import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo } from '@/lib/social/newsVideo'
 import { prepareSourceVideo } from './sourceVideo'
 import { fitVideoToReel } from './originalOverlay'
+import { isPublicSiteClosed } from '@/lib/siteMode'
+import { ACCOUNT_MARK_KEY, accountMarkMeta } from '@/lib/social/accountMarkRules'
 
 export const REEL_BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
@@ -477,7 +479,8 @@ export type ReelPlan = {
  * REELS-13: reels made before the full anchor script (short 1–2 sentence voice-over)
  * are rebuilt once when shared again; later shares reuse the new reel.
  */
-export const REEL_SCRIPT_VERSION = '13'
+// gazete kapalıyken «m»: NaHaber filigranlı eski videolar bir kez markasız yenilenir
+export const REEL_SCRIPT_VERSION = isPublicSiteClosed() ? '13m' : '13'
 
 /**
  * REELS-14: time a VIDEO render may take (projected from its first frames). The
@@ -861,6 +864,7 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
       else if (src.videoUrl) image = await videoFrameJpeg(src.videoUrl)
     }
     let jpg: Buffer
+    let plainFoto = false
     // KATEGORİ KAPAKLARI (12 Ara 2026): her kategori kendi kapak ailesiyle; hassas haber düz «Foto» kapakta kalır
     const sensitiveCover = variant === 'kategori' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
     const designCover = variant === 'kategori' && image
@@ -875,10 +879,11 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
       jpg = await renderCategoryCover({ headline: src.headline, categoryLabel: src.breaking ? 'Son Dakika' : src.category, place: src.place, image, family: coverFamilyFor({ categoryId: src.categoryId, breaking: src.breaking }), layout: coverLayoutFor(newsId) })
     } else {
       const { renderReelCover } = await import('./reelCover')
+      plainFoto = variant === 'kategori'
       jpg = await renderReelCover({ headline: src.headline, summary: src.summary, category: src.category, place: src.place, style, breaking: src.breaking, image, variant: variant === 'kategori' ? 'foto' : variant, accent })
     }
     const file = getAdminStorage().bucket(REEL_BUCKET).file(reelCoverStoragePath(newsId))
-    await file.save(jpg, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=86400', metadata: { variant, accent: accent ?? '' } } })
+    await file.save(jpg, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=86400', metadata: { variant, accent: accent ?? '', ...accountMarkMeta(plainFoto ? 'hikaye' : 'dikey') } } })
     await file.makePublic()
     let gen: string | number = Date.now()
     try {
@@ -903,7 +908,7 @@ async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, varia
       const [m] = await file.getMetadata()
       const md = (m.metadata ?? {}) as Record<string, string>
       const v = md.variant === 'foto' ? 'kategori' : md.variant
-      if ((!v || v === variant) && (md.accent ?? '') === (accent ?? '')) return { url: `https://storage.googleapis.com/${REEL_BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(m.generation ?? ''))}`, created: false }
+      if ((!v || v === variant) && (md.accent ?? '') === (accent ?? '') && (!isPublicSiteClosed() || md[ACCOUNT_MARK_KEY])) return { url: `https://storage.googleapis.com/${REEL_BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(m.generation ?? ''))}`, created: false }
     }
   } catch {
     // fall through and render
@@ -1122,7 +1127,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (opts.dryRun) return { ...base, url: '', reused: false }
     if (!src.videoUrl) throw new Error('Bu haberde kullanılabilir video bulunamadı; «Orijinal Video + Filigran» için haberin kendi videosu gerekir.')
     if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
-    const hash = `of2-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
+    const hash = `of2${isPublicSiteClosed() ? 'm' : ''}-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
     const cover = async () => (sig || langCode ? null : (await coverFor(newsId, src, 'haber', coverVariant, cityAccent)).url)
     if (!opts.force && !opts.localOut) {
       const [exists] = await file.exists()
@@ -1175,7 +1180,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         metadata: {
           contentType: 'video/mp4',
           cacheControl: 'public, max-age=86400',
-          metadata: { media: 'video', mediaBasis: src.mediaBasis, seconds: r.seconds.toFixed(2), engine: 'none', template: ORIGINAL_OVERLAY_ID, optionsHash: hash, scriptVersion: REEL_SCRIPT_VERSION, videoSource: videoSourceKey(src) },
+          metadata: { media: 'video', mediaBasis: src.mediaBasis, seconds: r.seconds.toFixed(2), engine: 'none', template: ORIGINAL_OVERLAY_ID, optionsHash: hash, scriptVersion: REEL_SCRIPT_VERSION, videoSource: videoSourceKey(src), ...(sig ? {} : accountMarkMeta('dikey', r.seconds)) },
         },
       })
       await file.makePublic()
@@ -1457,6 +1462,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
           scriptVersion: REEL_SCRIPT_VERSION,
           videoSource: videoSourceKey(src),
           videoFallback: videoFallback ? String(prevVideoFallbacks + 1) : '',
+          ...(sig ? {} : accountMarkMeta('dikey', r.seconds)),
         },
       },
     })
@@ -1569,7 +1575,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
   const photos = files.length < 2 || src.mixPhotos ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, CAROUSEL_PHOTO_FILL) : []
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
   const text = defaultIntroText(src.headline, src.summary)
-  const hash = `car2-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`
+  const hash = `car2${isPublicSiteClosed() ? 'm' : ''}-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`
   const ref = db.collection('reelCarousels').doc(newsId)
   if (!opts.force) {
     const prev = await ref.get()
@@ -1583,7 +1589,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
   const tmps: string[] = []
   const upload = async (local: string, kind: 'video' | 'image', seconds: number | null) => {
     const name = `reels/carousel/${newsId}/${hash}/${slides.length}.${kind === 'video' ? 'mp4' : 'jpg'}`
-    await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400' } })
+    await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400', ...(sig ? {} : { metadata: accountMarkMeta('dikey', seconds) }) } })
     await bucket.file(name).makePublic()
     slides.push({ kind, url: `https://storage.googleapis.com/${REEL_BUCKET}/${name}`, seconds })
   }

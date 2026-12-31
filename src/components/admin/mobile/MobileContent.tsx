@@ -19,7 +19,6 @@ import {
   Tag,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { useMobileAdmin } from './MobileAdminContext'
@@ -35,12 +34,10 @@ import { SuggestionBox, sendGeoFeedback, type DeskSuggestion } from '@/component
 import { newsProblems } from '@/lib/news/newsProblems'
 import { MobileSocialShareSheet, type SocialShareMode } from './MobileSocialShareSheet'
 
-/** MOBILE-ADMIN-1: approvals + content in one list; «breaking» = published son dakika. */
-type MobileNewsFilter = AdminNewsFilter | 'breaking'
-const CHIPS: { id: MobileNewsFilter; label: string }[] = [
+/** MOBILE-ADMIN-1: approvals + content in one list. */
+const CHIPS: { id: AdminNewsFilter; label: string }[] = [
   { id: 'pending', label: 'Onay bekleyen' },
   { id: 'published', label: 'Yayında' },
-  { id: 'breaking', label: 'Son dakika' },
   { id: 'draft', label: 'Taslak' },
   { id: 'review', label: 'İnceleme' },
   { id: 'all', label: 'Tümü' },
@@ -67,8 +64,8 @@ export function MobileContent() {
   const router = useRouter()
   const { can } = useCmsAuth()
   const { pendingBadge } = useMobileAdmin()
-  const filterParam = (searchParams.get('filter') as MobileNewsFilter | null) ?? 'all'
-  const filter: MobileNewsFilter = CHIPS.some((c) => c.id === filterParam) ? filterParam : 'all'
+  const filterParam = (searchParams.get('filter') as AdminNewsFilter | null) ?? 'all'
+  const filter: AdminNewsFilter = CHIPS.some((c) => c.id === filterParam) ? filterParam : 'all'
   const categoryParam = searchParams.get('category') ?? undefined
 
   const [posts, setPosts] = useState<AdminNewsItem[]>([])
@@ -95,9 +92,9 @@ export function MobileContent() {
       }
       try {
         const result = await adminNewsService.list(
-          filter === 'breaking' ? 'published' : filter,
+          filter,
           reset ? undefined : cursorRef.current ?? undefined,
-          filter === 'breaking' ? 'son-dakika' : categoryParam,
+          categoryParam,
           25
         )
         cursorRef.current = result.lastDoc
@@ -180,7 +177,7 @@ export function MobileContent() {
       .includes(term)
   })
 
-  function setFilter(id: MobileNewsFilter) {
+  function setFilter(id: AdminNewsFilter) {
     const params = new URLSearchParams(searchParams.toString())
     params.delete('category')
     if (id === 'all') params.delete('filter')
@@ -288,30 +285,6 @@ export function MobileContent() {
       )
     )
     flash(mode === 'story' ? 'Hikâye paylaşıldı' : 'Post paylaşıldı')
-  }
-
-  async function handleToggleBreaking(post: AdminNewsItem) {
-    setActionsPost(null)
-    const next = !post.isBreaking
-    setActionId(post.id)
-    try {
-      const token = (await auth.currentUser?.getIdToken()) ?? ''
-      const res = await fetch(`/api/admin/news/${encodeURIComponent(post.id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ isBreaking: next }),
-      })
-      if (!res.ok) {
-        const d = (await res.json().catch(() => null)) as { error?: string } | null
-        throw new Error(d?.error || `HTTP ${res.status}`)
-      }
-      setPosts((items) => items.map((p) => (p.id === post.id ? { ...p, isBreaking: next } : p)))
-      flash(next ? 'Son dakika açıldı' : 'Son dakika kapatıldı')
-    } catch (e) {
-      flash(e instanceof Error ? e.message : 'Güncellenemedi')
-    } finally {
-      setActionId(null)
-    }
   }
 
   function openShare(post: AdminNewsItem, mode: SocialShareMode) {
@@ -441,7 +414,6 @@ export function MobileContent() {
                     <Link href={editHref} className="block min-w-0 flex-1 active:opacity-70">
                       <span className={cn('text-[10px] font-bold uppercase tracking-wide', badge.cls)}>
                         {badge.label}
-                        {post.isBreaking ? ' · SON DAKİKA' : ''}
                       </span>
                       <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-[rgb(var(--color-text))]">
                         {post.title}
@@ -533,7 +505,6 @@ export function MobileContent() {
           onSharePost={() => openShare(actionsPost, 'post')}
           onShareReel={() => openShare(actionsPost, 'reel')}
           onShareVideoStory={() => openShare(actionsPost, 'video_story')}
-          onToggleBreaking={() => void handleToggleBreaking(actionsPost)}
           onRemove={() => void handleRemove(actionsPost)}
         />
       ) : null}
@@ -610,7 +581,6 @@ function ContentActionsSheet({
   onSharePost,
   onShareReel,
   onShareVideoStory,
-  onToggleBreaking,
   onRemove,
 }: {
   post: AdminNewsItem
@@ -624,7 +594,6 @@ function ContentActionsSheet({
   onSharePost: () => void
   onShareReel: () => void
   onShareVideoStory: () => void
-  onToggleBreaking: () => void
   onRemove: () => void
 }) {
   const isPending = post.status === 'pending'
@@ -729,29 +698,6 @@ function ContentActionsSheet({
               <Film className="h-4 w-4" />
               Video hikâye paylaş
             </button>
-            {post.adminSource === 'news' ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onToggleBreaking}
-                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40"
-              >
-                <Zap className="h-4 w-4" />
-                {post.isBreaking ? 'Son dakikayı kapat' : 'Son dakika yap'}
-              </button>
-            ) : null}
-            {post.slug ? (
-              <a
-                href={`/haber/${post.slug}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onClose}
-                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[rgb(var(--color-text))]"
-              >
-                <ExternalLink className="h-4 w-4" />
-                Önizle
-              </a>
-            ) : null}
           </>
         ) : null}
 

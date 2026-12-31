@@ -42,6 +42,7 @@ import { payloadWithUtm } from '@/lib/social/utm'
 import { isSocialTestMode, socialTestEnvStatus, TEST_ENV_TEXT } from '@/lib/social/testEnvironment'
 import { isVerifiedPublish, legacyAccountId, type LegacyPublishOptions } from './accounts/legacyLock'
 import { DISTRICT_TO_PROVINCE_SLUG, getCityCategoryName, isTurkishProvinceSlug } from '@/constants/cities'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 // ── Çanakkale slug listesi (cron/social ile aynı) ─────────────────────────────
 const CANAKKALE_SLUGS = new Set([
@@ -792,7 +793,7 @@ export async function publishOneSocial(
         caption: (cmsSocialReady && storedCaption ? storedCaption : spot.trim()) || '',
         hashtags: neutral
           ? automationHashtags(cityName === 'Türkiye' ? '' : cityName)
-          : ['#NaHaber', '#Çanakkale', '#SonDakika', '#Haber', '#Türkiye'],
+          : DEFAULT_SHARE_TAGS,
         altText: (typeof data.imageAlt === 'string' && data.imageAlt.trim()) || title,
       }
     }
@@ -1207,7 +1208,7 @@ function automationCityName(citySlug: string): string {
 /** İl adından güvenli hashtag (otomasyon; Çanakkale varsayılmaz). */
 export function automationHashtags(cityName: string): string[] {
   const city = cityName.replace(/[^\p{L}\p{N}]+/gu, '')
-  return ['#NaHaber', ...(city ? [`#${city}`] : []), '#Haber']
+  return [...(city ? [`#${city}`, `#${city}Haber`] : []), ...DEFAULT_SHARE_TAGS].slice(0, 5)
 }
 
 // ── Görsel URL yardımcısı (harici kullanım için) ──────────────────────────────

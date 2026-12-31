@@ -63,10 +63,10 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
         <select aria-label="Instagram kapağı" value={c.dCover} disabled={sig.mode !== 'nahaber'} onChange={(e) => c.setDCover(e.target.value)} className="st-input">
           {DIGEST_COVERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <p className="st-meta">{sig.mode === 'nahaber' ? 'Bülten başlığı ve fotoğraflı ilk haberin görseliyle çizilir.' : 'Kapak NaHaber logosu taşır; imzasız ve özel imzalı videoda üretilmez.'}</p>
+        <p className="st-meta">{sig.mode === 'nahaber' ? 'Bülten başlığı ve fotoğraflı ilk haberin görseliyle çizilir.' : 'Kapak hesabın adını taşır; imzasız ve özel imzalı videoda üretilmez.'}</p>
       </Group>
-      <Group acc title="İmza" value={sig.mode === 'nahaber' ? 'NaHaber' : sig.mode === 'none' ? 'İmzasız' : sig.name || 'Özel'}>
-        <Segmented<Signature['mode']> label="İmza" options={[{ id: 'nahaber', label: 'NaHaber' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={sig.mode} onChange={(mode) => c.setDSig({ ...sig, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
+      <Group acc title="İmza" value={sig.mode === 'nahaber' ? 'Hesabın adı' : sig.mode === 'none' ? 'İmzasız' : sig.name || 'Özel'}>
+        <Segmented<Signature['mode']> label="İmza" options={[{ id: 'nahaber', label: 'Hesabın adı' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={sig.mode} onChange={(mode) => c.setDSig({ ...sig, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
         {sig.mode === 'custom' ? (
           <div className="grid grid-cols-2 gap-2">
             <Field label="Ad"><input value={sig.name} maxLength={40} onChange={(e) => c.setDSig({ ...sig, name: e.target.value })} className="st-input" /></Field>

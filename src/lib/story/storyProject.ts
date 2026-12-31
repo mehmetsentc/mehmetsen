@@ -20,6 +20,7 @@ import { isTrackId } from '@/lib/reels/musicModel'
 import { isMotionPack, isStillMove, resolvePack, type MotionPack, type StillMove } from './storyMotion'
 import { graphicFitsText, parseGraphic, type StoryGraphic } from './storyGraphic'
 import { parseRights, PLATFORM_LIMITS, PLATFORM_NAME, type MediaRights, type MediaShareFormat, type MediaSharePlatform } from '../media/mediaProject'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 export const STORY_PROJECTS = 'storyProjects'
 
@@ -632,7 +633,7 @@ export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Pa
       script,
       caption: has('caption') ? cleanText(raw.caption, CAPTION_MAX) : prev?.caption ?? '',
       style,
-      seriesLabel: (has('seriesLabel') ? cleanText(raw.seriesLabel, SERIES_MAX) : prev?.seriesLabel ?? '') || 'NaHaber',
+      seriesLabel: (has('seriesLabel') ? cleanText(raw.seriesLabel, SERIES_MAX) : prev?.seriesLabel ?? '') || (isPublicSiteClosed() ? 'Haber' : 'NaHaber'),
       rights,
       format: has('format') && isFormat(raw.format) ? raw.format : prev?.format ?? 'vertical',
       targetMin: has('targetMin') && isTargetMin(raw.targetMin) ? raw.targetMin : prev?.targetMin ?? 1,

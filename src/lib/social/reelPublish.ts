@@ -74,15 +74,15 @@ export function buildYouTubeShortMeta(
   return {
     title,
     description: [summary, articleUrl ? `Haberin tamamı: ${articleUrl}` : '', hashtags.join(' ')].filter(Boolean).join('\n\n'),
-    tags: [...seo.map((t) => t.slice(1)), 'haber', 'NaHaber', ...(loc.city ? [loc.city] : []), ...(loc.district ? [loc.district] : []), ...(category ? [category] : [])],
+    tags: [...seo.map((t) => t.slice(1)), 'haber', ...(loc.city ? [loc.city] : []), ...(loc.district ? [loc.district] : []), ...(category ? [category] : [])],
     ...(loc.lat != null && loc.lng != null ? { location: { latitude: loc.lat, longitude: loc.lng, description: loc.label ?? undefined } } : {}),
   }
 }
 
-/** Threads video text (≤ 500): headline, article link, up to 3 hashtags — the link is never cut off. */
+/** Threads video text (≤ 500): headline, article link, 5 hashtags — the link is never cut off. */
 export function buildThreadsVideoText(d: Record<string, unknown>, articleUrl: string | null): string {
   const title = str(d.title)
-  const tags = reelSeoHashtags(d).slice(0, 3).join(' ')
+  const tags = reelSeoHashtags(d).join(' ')
   const link = articleUrl ? `Haberin tamamı: ${articleUrl}` : ''
   const room = 500 - link.length - tags.length - 4
   const head = title.length > room ? `${title.slice(0, Math.max(0, room - 1)).trim()}…` : title

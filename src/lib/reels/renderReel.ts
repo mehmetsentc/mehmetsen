@@ -234,7 +234,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
     const cat = (input.breaking ? 'SON DAKİKA' : input.category).toLocaleUpperCase('tr-TR')
     const placeLabel = input.place ? input.place.toLocaleUpperCase('tr-TR') : null
     const tickerText =
-      `${placeLabel ? `${placeLabel}  •  ` : ''}${isPublicSiteClosed() ? '' : 'Haberin tamamı nahaber.com’da  •  '}Gündemi kaçırma, NaHaber’i takip et  •  ` +
+      `${placeLabel ? `${placeLabel}  •  ` : ''}${isPublicSiteClosed() ? '' : 'Haberin tamamı nahaber.com’da  •  '}${isPublicSiteClosed() ? 'Gündemi kaçırma, takipte kal' : 'Gündemi kaçırma, NaHaber’i takip et'}  •  ` +
       `${input.dateLabel ? `${input.dateLabel}  •  ` : ''}`
 
     for (let i = 0; i < tl.frames; i++) {

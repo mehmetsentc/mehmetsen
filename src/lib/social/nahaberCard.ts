@@ -11,6 +11,8 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { safeErrorText } from './safeLog'
 import { uploadSocialImage } from './storageUploader'
+import { accountMarkMeta } from '@/lib/social/accountMarkRules'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 const MAX_IMG = 25 * 1024 * 1024
 
@@ -20,6 +22,8 @@ function assetsReady(root: string): boolean {
 }
 
 export async function postThemeIsNahaber(): Promise<boolean> {
+  // gazete kapalıyken tek tema: markasız kart + paylaşımda hesabın adı
+  if (isPublicSiteClosed()) return true
   const env = (process.env.SOCIAL_POST_THEME ?? '').trim().toLowerCase()
   if (env === 'onyeditivi' || env === 'legacy') return false
   if (env === 'nahaber') return true
@@ -98,7 +102,7 @@ export async function nahaberThemeCard(
       kind,
       { root },
     )
-    const url = await uploadSocialImage(jpg, newsId, `${newsId}-nh-${kind}.jpg`)
+    const url = await uploadSocialImage(jpg, newsId, `${newsId}-nh-${kind}.jpg`, accountMarkMeta(kind === 'post' ? 'gonderi' : 'hikaye'))
     if (url) console.log(`[nahaberCard] ${kind} card uploaded — ${newsId}`)
     return url
   } catch (err) {

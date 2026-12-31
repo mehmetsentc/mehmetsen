@@ -29,6 +29,7 @@ import { resolvePack } from './storyMotion'
 import { silentWav } from './storyAudio'
 import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, scenesToReread, type StoryAsset, type StoryMusic, type StoryProject, type StoryScene } from './storyProject'
 import { getStory, setAssetDescription, setRender, setSceneImage, storyBucket, uploadBucket } from './storyStore'
+import { accountMarkMeta } from '@/lib/social/accountMarkRules'
 
 const publicUrl = (name: string) => `https://storage.googleapis.com/${storyBucket()}/${name}`
 
@@ -317,9 +318,9 @@ async function sceneVisual(p: StoryProject, s: StoryScene, i: number, dir: strin
   return { visual: { kind: 'still', file: f }, aiNote: true, source: null }
 }
 
-async function uploadPublic(local: string, name: string, contentType: string): Promise<string> {
+async function uploadPublic(local: string, name: string, contentType: string, metadata: Record<string, string> = {}): Promise<string> {
   const bucket = getAdminStorage().bucket(storyBucket())
-  await bucket.upload(local, { destination: name, resumable: (await fs.stat(local)).size > 8 * 1024 * 1024, metadata: { contentType, cacheControl: 'public, max-age=86400' } })
+  await bucket.upload(local, { destination: name, resumable: (await fs.stat(local)).size > 8 * 1024 * 1024, metadata: { contentType, cacheControl: 'public, max-age=86400', metadata } })
   await bucket.file(name).makePublic()
   return publicUrl(name)
 }
@@ -368,7 +369,7 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
     scenes.push(await outroScene(p, dir))
     const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: await storyAudioOf(p) })
     onStep?.('yükleniyor')
-    const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4')
+    const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4', accountMarkMeta('dikey', r.seconds))
     const coverUrl = r.cover ? await uploadPublic(r.cover, jpg, 'image/jpeg').catch(() => null) : null
     return { key, outputUrl, coverUrl, seconds: Math.round(r.seconds * 10) / 10, reused: false, voiceEngine: [...new Set(engines)].join('+') }
   } finally {

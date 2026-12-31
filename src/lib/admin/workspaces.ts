@@ -58,10 +58,10 @@ export const WORKSPACES: readonly Workspace[] = [
   {
     id: 'rehber',
     label: 'Şehir Rehberi',
-    description: 'Etkinlikler, nöbetçi eczaneler ve iş ilanları',
+    description: 'Etkinlikler ve iş ilanları',
     home: '/admin/events',
     anyOf: ['news:read', 'news:publish'],
-    paths: ['/admin/events', '/admin/eczaneler', '/admin/is-ilanlari', '/admin/job-classifieds'],
+    paths: ['/admin/events', '/admin/is-ilanlari', '/admin/job-classifieds'],
   },
   {
     id: 'kaynak',

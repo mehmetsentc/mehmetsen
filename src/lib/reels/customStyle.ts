@@ -3,7 +3,7 @@
  * oturtulur; burada kutunun dışı (zemin), ögeler ve yazılar kare kare çizilir.
  */
 import type { SKRSContext2D } from '@napi-rs/canvas'
-import { FONT_ANTON, FONT_SERIF, FONT_XB, roundRectPath, span } from './reelTheme'
+import { houseText, FONT_ANTON, FONT_SERIF, FONT_XB, roundRectPath, span } from './reelTheme'
 import { REEL_H, REEL_W } from './timeline'
 import { chunkAt, fitLines, up } from './newsStyles'
 import type { CatFrame } from './newsStyles3'
@@ -130,7 +130,7 @@ export function drawCustomStyle(ctx: SKRSContext2D, f: CatFrame, tpl: CustomTemp
           ctx.font = `${Math.round(e.h * 0.4)}px ${FONT_XB}`
           ctx.fillStyle = e.color
           ctx.textBaseline = 'middle'
-          ctx.fillText('NaHaber', e.x, e.y + e.h / 2)
+          ctx.fillText(houseText('NaHaber'), e.x, e.y + e.h / 2)
         }
         break
       case 'headline':

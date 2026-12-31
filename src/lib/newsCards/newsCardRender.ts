@@ -10,6 +10,7 @@ import { wrapLines } from '@/lib/reels/timeline'
 import { AD_FONT_BEBAS, AD_FONT_SERIF, ensureAdFonts } from '@/lib/adStudio/adText'
 import { hexA } from '@/lib/listStudio/eventOverlays'
 import { NEWS_CARD_INFO, cardFrames, type CardSignature, type NewsCardContent, type NewsCardTemplate } from './newsCardModel'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 type Ctx = SKRSContext2D
 export type CardAspect = '4:5' | '9:16' | '1:1'
@@ -62,7 +63,7 @@ function coverImg(ctx: Ctx, img: Image, x: number, y: number, w: number, h: numb
 }
 function signature(e: Env, color: string, y?: number) {
   const { ctx, W, H, sig } = e
-  if (sig.mode === 'none') return
+  if (sig.mode === 'none' || (sig.mode === 'nahaber' && isPublicSiteClosed())) return
   const t = sig.mode === 'custom' ? (sig.handle ? `@${sig.handle.replace(/^@/, '')}` : sig.name || '') : 'nahaber.com'
   if (!t) return
   txt(ctx, t, W - 56, y ?? H - 52, 30, FONT_XB, color, 'right', W * 0.6)

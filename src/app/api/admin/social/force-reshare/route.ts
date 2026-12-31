@@ -50,6 +50,7 @@ import { loadSocialAccount } from '@/lib/social/accounts/accountStore'
 import { attachAccountNames, shareOutcome } from '@/lib/social/shareResponse'
 import { imageModeProblem, parseImageMode } from '@/lib/social/accounts/capabilities'
 import { withHelpLine } from '@/lib/social/sensitiveNews'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -559,7 +560,7 @@ export async function POST(request: Request) {
             )
           : `${clampAtWordBoundary(title, 120)}.`,
         caption: spot ? `📰 ${spot.trim()}` : `📰 ${title.trim()}`,
-        hashtags: ['#NaHaber', '#Çanakkale', '#SonDakika', '#Haber', '#Türkiye'],
+        hashtags: DEFAULT_SHARE_TAGS,
         altText: title,
       }
     }

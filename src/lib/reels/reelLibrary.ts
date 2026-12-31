@@ -74,10 +74,10 @@ export async function forgetReel(newsId: string): Promise<void> {
     }
     tx.delete(ref)
   })
-  await db.collection(Collections.NEWS).doc(newsId).set(
-    { reelVideoUrl: FieldValue.delete(), reelCoverUrl: FieldValue.delete(), reelUpdatedAt: FieldValue.delete() },
-    { merge: true },
-  )
+  // Haber silinmişse boş bir haber belgesi oluşturulmaz (update, belge yoksa NOT_FOUND = 5 verir).
+  await db.collection(Collections.NEWS).doc(newsId)
+    .update({ reelVideoUrl: FieldValue.delete(), reelCoverUrl: FieldValue.delete(), reelUpdatedAt: FieldValue.delete() })
+    .catch((e: { code?: number }) => { if (e?.code !== 5) throw e })
 }
 
 function iso(v: unknown): string | null {

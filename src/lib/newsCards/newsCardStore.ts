@@ -11,6 +11,8 @@ import { socialLocationFromDoc } from '@/lib/social/socialSeo'
 import { NEWS_CARD_TEMPLATES, applyCardEdits, buildCardContent, contentProblem, suggestCardTemplate, type CardSignature, type NewsCardContent, type NewsCardInput, type NewsCardTemplate } from './newsCardModel'
 import { cardTemplateFit, isSeriousForCards, safeCardTemplate, type CardFitInput } from './newsCardFit'
 import type { CardAspect } from './newsCardRender'
+import { isPublicSiteClosed } from '@/lib/siteMode'
+import { accountMarkMeta } from '@/lib/social/accountMarkRules'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 const publicUrl = (name: string) => `https://storage.googleapis.com/${BUCKET}/${name}`
@@ -75,7 +77,7 @@ export function cardsFor(n: NewsForCards, template: NewsCardTemplate | null, edi
 }
 
 export function cardsKeyOf(t: NewsCardTemplate, c: NewsCardContent, aspect: CardAspect, sig: CardSignature): string {
-  return createHash('sha1').update(JSON.stringify({ v: 1, t, c, aspect, sig })).digest('hex').slice(0, 20)
+  return createHash('sha1').update(JSON.stringify({ v: 1, t, c, aspect, sig, ...(sig.mode === 'nahaber' && isPublicSiteClosed() ? { hesap: 1 } : {}) })).digest('hex').slice(0, 20)
 }
 
 const nameOf = (newsId: string, key: string, i: number) => `news-cards/${newsId}/${key}-${i}.jpg`
@@ -94,7 +96,7 @@ export async function renderNewsCardsAndStore(newsId: string, t: NewsCardTemplat
   const urls: string[] = []
   for (let i = 0; i < bufs.length; i++) {
     const f = bucket.file(nameOf(newsId, key, i))
-    await f.save(bufs[i]!, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=604800' } })
+    await f.save(bufs[i]!, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=604800', ...(sig.mode === 'nahaber' ? { metadata: accountMarkMeta('kart') } : {}) } })
     await f.makePublic().catch(() => undefined)
     urls.push(publicUrl(nameOf(newsId, key, i)))
   }

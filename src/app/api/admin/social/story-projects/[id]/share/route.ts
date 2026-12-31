@@ -83,7 +83,7 @@ export async function POST(request: Request, { params }: Ctx) {
           if (acc.platform === 'youtube') {
             // vertical ≤ 3 min → Short; horizontal or longer → a regular video
             const long = youtubeKind(p) === 'video'
-            return publishYouTubeShort({ newsId: key, videoUrl: input.videoUrl, title: p.title.slice(0, 95), description: long ? caption : `${caption}\n\n#Shorts`, tags: ['NaHaber'], long }, t as YouTubePublishTarget)
+            return publishYouTubeShort({ newsId: key, videoUrl: input.videoUrl, title: p.title.slice(0, 95), description: long ? caption : `${caption}\n\n#Shorts`, tags: ['haber'], long }, t as YouTubePublishTarget)
           }
           if (acc.platform === 'threads') return publishThreadsVideo(input, t as ThreadsPublishTarget)
           if (format === 'video_story') return acc.platform === 'instagram' ? publishInstagramVideoStory(input, t as InstagramPublishTarget) : publishFacebookVideoStory(input, t as FacebookPublishTarget)

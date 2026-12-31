@@ -9,18 +9,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import {
-  ArrowLeft, Pencil, X, Save, Loader2, Zap, Hash, Wand2, Plus, Eye, Star, Sparkles, MapPin, Share2, Bell, Clock,
+  ArrowLeft, Pencil, X, Save, Loader2, Zap, Hash, Plus, Sparkles, Share2,
 } from 'lucide-react'
 import { AdminSearchSelect } from '@/components/admin/AdminSearchSelect'
 import { EditMediaSection, type AdditionalImageItem } from '@/components/admin/EditMediaSection'
 import { RelatedNewsPicker } from '@/components/admin/RelatedNewsPicker'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import type { StoryLink } from '@/lib/news/storyLinks'
-import { ArticleBlockEditor } from '@/components/admin/ArticleBlockEditor'
-import { ArticleBlocksRenderer } from '@/components/news/ArticleBlocksRenderer'
-import { filterBodyBlocksForArticleDisplay } from '@/lib/articleBlocksFromAi'
-import { articleBlocksToPlainText } from '@/lib/articleBlocks'
-import { deriveSeoKeywords, extractSeoKeywordsFromAiPayload } from '@/lib/seoKeywords'
+import { applyTextToArticleBlocks, articleBlocksToPlainText } from '@/lib/articleBlocks'
+import { deriveSeoKeywords } from '@/lib/seoKeywords'
 import {
   getAdminCategoryGroups,
   getWorldTopicGroups,
@@ -53,10 +50,6 @@ import {
   SOCIAL_HEADLINE_MAX,
   SOCIAL_SUMMARY_MAX,
   SOCIAL_CAPTION_MAX,
-  PUSH_TITLE_MAX,
-  PUSH_TEXT_MAX,
-  MEDIA_ALT_MAX,
-  MEDIA_FILENAME_MAX,
   estimateReadingTimeMinutes,
 } from '@/lib/news/distributionMeta'
 
@@ -285,18 +278,13 @@ export function AdminNewsEditor({
   const mediaPostId = post?.id ?? `draft-${createRequestId}`
 
   const [title, setTitle] = useState(post?.title ?? '')
-  const [slug, setSlug] = useState((post as (Post & { slug?: string }) | undefined)?.slug ?? '')
   const [summary, setSummary] = useState(post?.summary ?? '')
-  const [content, setContent] = useState(() => stripHtmlToNewsPlainText(post?.content ?? ''))
+  // Kayıtta bölümler (bodyBlocks) metinden önce gelir; kutuda kaydedilecek metin görünür ve düzenleme bölümlere de işlenir.
+  const [content, setContent] = useState(
+    () => articleBlocksToPlainText(post?.bodyBlocks ?? []) || stripHtmlToNewsPlainText(post?.content ?? ''),
+  )
   const [bodyBlocks, setBodyBlocks] = useState<ArticleBlock[]>(post?.bodyBlocks ?? [])
-  const [articleLayout, setArticleLayout] = useState<'standard' | 'longform'>(
-    post?.articleLayout === 'longform' ? 'longform' : 'standard'
-  )
-  const [articleFormat, setArticleFormat] = useState<'standard' | 'column' | 'analysis'>(
-    post?.articleFormat === 'column' || post?.articleFormat === 'analysis'
-      ? post.articleFormat
-      : 'standard'
-  )
+  const articleFormat: 'standard' | 'column' | 'analysis' = post?.articleFormat === 'column' || post?.articleFormat === 'analysis' ? post.articleFormat : 'standard'
   const [aiEditorId, setAiEditorId] = useState(
     post?.aiEditorId?.trim() ? post.aiEditorId.trim() : AI_EDITOR_AUTO
   )
@@ -466,7 +454,6 @@ export function AdminNewsEditor({
   const [seoKeywords, setSeoKeywords] = useState<string[]>(
     (post as (Post & { seoKeywords?: string[] }) | undefined)?.seoKeywords ?? []
   )
-  const [seoKeywordInput, setSeoKeywordInput] = useState('')
   const [socialHeadline, setSocialHeadline] = useState(post?.socialHeadline?.trim() ?? '')
   const [socialStorySummary, setSocialStorySummary] = useState(post?.socialStorySummary?.trim() ?? '')
   const [socialCaption, setSocialCaption] = useState(post?.socialCaption?.trim() ?? '')
@@ -481,27 +468,8 @@ export function AdminNewsEditor({
       ? post.readingTimeMinutes
       : estimateReadingTimeMinutes([post?.title, post?.spot, post?.content].filter(Boolean).join(' '))
   )
-  const [aiKwLoading, setAiKwLoading] = useState(false)
-  const autoKwAttemptedRef = useRef(false)
   const distributionRef = useRef<HTMLDivElement>(null)
-  const seoTitleUsesFallback = mode === 'edit' && !storedSeoTitle
-  const seoDescriptionUsesFallback = mode === 'edit' && !storedSeoDescription
   const [isBreaking, setIsBreaking] = useState<boolean>(post?.isBreaking ?? false)
-  const [featured, setFeatured] = useState<boolean>(
-    post?.featured === true || post?.isEditorPick === true
-  )
-  const [localFeatured, setLocalFeatured] = useState<boolean>(post?.localFeatured === true)
-  const [isLiveBlog, setIsLiveBlog] = useState<boolean>(post?.isLiveBlog ?? false)
-  const [liveUpdateDraft, setLiveUpdateDraft] = useState('')
-  const [liveUpdates, setLiveUpdates] = useState(
-    () =>
-      (post?.liveUpdates ?? []).map((u, i) => ({
-        id: u.id || `u-${i + 1}`,
-        content: u.content,
-        timestamp: u.timestamp || new Date().toISOString(),
-        author: u.author,
-      }))
-  )
   const [mediaUploading, setMediaUploading] = useState(false)
   const pendingLinkRef = useRef<(() => Promise<MediaLinkPatch | null>) | null>(null)
   const [saving, setSaving] = useState(false)
@@ -515,18 +483,6 @@ export function AdminNewsEditor({
     }) | undefined)?.aiResearchSources ?? []
   )
   const [aiGateDecision, setAiGateDecision] = useState<'publish' | 'review' | null>(null)
-  const [showAiPreview, setShowAiPreview] = useState(false)
-
-  const aiPreviewBlocks = useMemo(
-    () =>
-      filterBodyBlocksForArticleDisplay(bodyBlocks, {
-        title,
-        spot,
-        summary,
-        coverImageUrl: thumbnail || undefined,
-      }),
-    [bodyBlocks, title, spot, summary, thumbnail]
-  )
 
   useEffect(() => {
     let cancelled = false
@@ -567,62 +523,6 @@ export function AdminNewsEditor({
     setTagInput('')
   }
 
-  const generateAiKeywords = async (opts?: { silent?: boolean }) => {
-    if (aiKwLoading) return
-    setAiKwLoading(true)
-    try {
-      const token = await auth.currentUser?.getIdToken() ?? ''
-      if (!token) {
-        toast.error('Oturum süresi doldu — sayfayı yenileyin')
-        return
-      }
-      const bodyText =
-        content.trim() ||
-        articleBlocksToPlainText(bodyBlocks).trim() ||
-        summary.trim() ||
-        spot.trim()
-      const input = [title, bodyText].filter(Boolean).join('\n\n').slice(0, 2000)
-      if (!input.trim()) {
-        if (!opts?.silent) toast.error('Anahtar kelime üretmek için başlık veya içerik gerekli')
-        return
-      }
-      const res = await fetch('/api/admin/ai-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mode: 'keywords', input }),
-        signal: AbortSignal.timeout(90_000),
-      })
-      const data = await parseApiResponse<{
-        keywords?: string[]
-        seoKeywords?: string[]
-        error?: string
-      }>(res)
-      if (!res.ok) {
-        throw new Error(data.error || `AI isteği başarısız (${res.status})`)
-      }
-      let nextKeywords = extractSeoKeywordsFromAiPayload(data)
-      if (nextKeywords.length === 0) {
-        nextKeywords = deriveSeoKeywords(title, tags, spot || summary)
-      }
-      if (nextKeywords.length === 0) {
-        if (!opts?.silent) toast.error('AI anahtar kelime üretemedi')
-        return
-      }
-      setSeoKeywords((prev) => [...new Set([...prev, ...nextKeywords])])
-      if (!opts?.silent) toast.success(`${nextKeywords.length} anahtar kelime eklendi`)
-    } catch (error) {
-      const fallback = deriveSeoKeywords(title, tags, spot || summary)
-      if (fallback.length > 0) {
-        setSeoKeywords((prev) => [...new Set([...prev, ...fallback])])
-        if (!opts?.silent) toast.success(`${fallback.length} anahtar kelime (yedek) eklendi`)
-      } else if (!opts?.silent) {
-        toast.error(error instanceof Error ? error.message : 'AI isteği başarısız')
-      }
-    } finally {
-      setAiKwLoading(false)
-    }
-  }
-
   const buildPayload = () => {
     const country = countrySlug ? findCountryBySlug(countrySlug) : undefined
     const payloadTags =
@@ -632,11 +532,10 @@ export function AdminNewsEditor({
 
     return {
     title,
-    slug: slug.trim() || undefined,
     summary,
     content,
-    bodyBlocks,
-    articleLayout,
+    // Liste bölümleri getirmemiş olabilir: boş liste kayıttakini silmesin
+    ...(bodyBlocks.length || mode === 'create' ? { bodyBlocks } : {}),
     articleFormat,
     aiEditorId: aiEditorId && aiEditorId !== AI_EDITOR_AUTO ? aiEditorId : null,
     spot,
@@ -667,10 +566,6 @@ export function AdminNewsEditor({
     readingTimeMinutes,
     aiResearchSources,
     isBreaking,
-    featured,
-    localFeatured,
-    isLiveBlog,
-    liveUpdates: isLiveBlog ? liveUpdates : [],
     sourceUrl: post?.sourceUrl,
     rssGuid: post?.rssGuid,
     sourceLabel: post?.sourceLabel,
@@ -910,7 +805,6 @@ export function AdminNewsEditor({
         Array.isArray(data.researchSources) ? data.researchSources : []
       )
       setStatus(nextStatus)
-      setShowAiPreview(true)
       requestAnimationFrame(() => {
         distributionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       })
@@ -1015,10 +909,6 @@ export function AdminNewsEditor({
       toast.error('Medya yüklemesi devam ediyor')
       return
     }
-    if (localFeatured && !citySlug.trim()) {
-      toast.error('Yerelde öne çıkan için önce il seçin')
-      return
-    }
     setSaving(true)
     try {
       const currentUser = auth.currentUser
@@ -1072,7 +962,6 @@ export function AdminNewsEditor({
         summary,
         content,
         bodyBlocks,
-        articleLayout,
         articleFormat,
         aiEditorId: aiEditorId || undefined,
         spot,
@@ -1095,8 +984,6 @@ export function AdminNewsEditor({
         seoDescription,
         seoKeywords,
         isBreaking,
-        featured,
-        localFeatured,
         citySlug: citySlug || undefined,
         city: citySlug ? TURKISH_PROVINCES.find((p) => p.slug === citySlug)?.name ?? citySlug : undefined,
         districtSlug: districtSlug || undefined,
@@ -1142,7 +1029,7 @@ export function AdminNewsEditor({
   <div className="flex-1 overflow-y-auto p-4 pb-28 md:p-5 md:pb-5">
   <div className={wide ? 'space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-6 xl:space-y-0' : 'space-y-4'}>
   <div className="min-w-0 space-y-4">
-    {post?.sourceUrl || post?.rssGuid ? (
+    {post?.sourceUrl ? (
       <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4 text-sm">
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
           Kaynak haber
@@ -1150,19 +1037,12 @@ export function AdminNewsEditor({
         <div className="font-medium">{post.originalTitle || post.sourceLabel || post.source}</div>
         <div className="mt-1 text-[rgb(var(--color-muted))]">
           {post.sourceLabel || post.source}
-          {post.ingestionSourceId ? ` · ${post.ingestionSourceId}` : ''}
         </div>
         {post.sourceUrl ? (
           <a href={post.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline">
             Orijinal haberi aç
           </a>
         ) : null}
-        {post.rssGuid ? (
-          <div className="mt-1 font-mono text-[10px] text-[rgb(var(--color-muted))]">{post.rssGuid}</div>
-        ) : null}
-        <p className="mt-2 text-xs text-[rgb(var(--color-muted))]">
-          Ham crawler kaydı değiştirilmez. AI yalnızca mevcut AI butonuna basınca çalışır.
-        </p>
       </div>
     ) : null}
 
@@ -1183,44 +1063,17 @@ export function AdminNewsEditor({
     </div>
 
     <div>
-      <div className="mb-1.5 flex items-center justify-between">
-        <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Slug (URL)</label>
-        <span className="text-[10px] text-amber-600 dark:text-amber-400">⚠ Değiştirmek mevcut URL&apos;yi bozabilir</span>
-      </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="hidden shrink-0 text-[11px] text-[rgb(var(--color-muted))] sm:inline">
-          nahaber.com/haber/
-        </span>
-        <span className="shrink-0 text-[11px] text-[rgb(var(--color-muted))] sm:hidden">/haber/</span>
-        <input
-          type="text"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''))}
-          className="min-w-0 flex-1 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2 text-sm font-mono text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
-          placeholder="haber-slug..."
-        />
-      </div>
-    </div>
-
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Spot</label>
+      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Kısa özet (spot)</label>
       <textarea
         value={spot}
-        onChange={(e) => setSpot(e.target.value)}
+        onChange={(e) => {
+          // özet ayrı bir alan değildir: video ve kart metni de aynı özeti okur
+          setSpot(e.target.value)
+          setSummary(e.target.value)
+        }}
         rows={2}
         className={`${fieldInputCls} resize-none`}
-        placeholder="2-4 cümlelik haber girişi..."
-      />
-    </div>
-
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Özet</label>
-      <textarea
-        value={summary}
-        onChange={(e) => setSummary(e.target.value)}
-        rows={2}
-        className={`${fieldInputCls} resize-none`}
-        placeholder="Kısa özet..."
+        placeholder="Haberin özü, 1-2 cümle; kart ve videoda da kullanılır"
       />
     </div>
 
@@ -1228,10 +1081,10 @@ export function AdminNewsEditor({
       <div className="mb-2 flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-amber-500" aria-hidden />
         <label className="text-xs font-black uppercase tracking-wide text-amber-700 dark:text-amber-300">
-          AI Newsroom — Editör
+          AI ile yeniden yaz
         </label>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div>
         <div>
           <label className="mb-1 block text-[11px] font-semibold text-[rgb(var(--color-muted))]">
             Editör
@@ -1271,23 +1124,6 @@ export function AdminNewsEditor({
             </p>
           )}
         </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-semibold text-[rgb(var(--color-muted))]">
-            İçerik türü
-          </label>
-          <select
-            value={articleFormat}
-            onChange={(event) => {
-              const v = event.target.value
-              setArticleFormat(v === 'column' || v === 'analysis' ? v : 'standard')
-            }}
-            className={fieldInputCls}
-          >
-            <option value="standard">Haber</option>
-            <option value="column">Köşe yazısı (AI Köşe Yazarı)</option>
-            <option value="analysis">Analiz</option>
-          </select>
-        </div>
       </div>
       <button
         type="button"
@@ -1302,54 +1138,34 @@ export function AdminNewsEditor({
         )}
         {aiPrepareButtonLabel}
       </button>
-      <p className="mt-2 text-[11px] leading-relaxed text-[rgb(var(--color-muted))]">
-        Varsayılan: otomatik masa yönlendirme (Spor→Deniz, Yerel→Burak, Ekonomi→Kerem…). AI
-        editörler şeffaf biçimde AI olarak etiketlenir; insan onayı nihai karardır.{' '}
-        <a href="/admin/ai-editors" className="font-semibold underline hover:text-[rgb(var(--color-text))]">
-          AI Newsroom yönet
-        </a>
-      </p>
+      <button
+        type="button"
+        onClick={() => void runProfessionalAi(true)}
+        disabled={aiPreparing || mediaUploading}
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-600 px-4 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/10 disabled:opacity-50 dark:text-emerald-300"
+      >
+        <Zap className="h-3.5 w-3.5" /> AI hazırlasın ve paylaşıma hazır kaydetsin
+      </button>
+      {aiQualityScore !== null ? (
+        <p className="mt-2 text-xs text-[rgb(var(--color-muted))]">
+          Kalite puanı: %{aiQualityScore} · {aiGateDecision === 'publish' ? 'paylaşıma hazır' : 'editör incelemesi gerekli'}
+        </p>
+      ) : null}
     </div>
 
     <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">İçerik</label>
+      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Haber metni</label>
       <textarea
         value={content}
-        onChange={(e) => setContent(e.target.value)}
-        rows={10}
-        className={`${fieldInputCls} resize-y font-mono`}
+        onChange={(e) => {
+          setContent(e.target.value)
+          setBodyBlocks((blocks) => applyTextToArticleBlocks(e.target.value, blocks))
+        }}
+        rows={14}
+        className={`${fieldInputCls} resize-y leading-relaxed`}
         placeholder="Haber metni..."
       />
       <NewsDepthHint title={title} summary={summary} content={content} />
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => void runProfessionalAi(false)}
-          disabled={aiPreparing || mediaUploading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
-        >
-          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-          {selectedAiEditor
-            ? `${selectedAiEditor.name} ile hazırla`
-            : isAutoEditor
-              ? 'Uzman AI ile hazırla'
-              : 'AI ile profesyonel hazırla'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void runProfessionalAi(true)}
-          disabled={aiPreparing || mediaUploading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-        >
-          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-          AI hazırla ve yayınla
-        </button>
-      </div>
-      <p className="mt-1 text-[10px] text-[rgb(var(--color-muted))]">
-        {selectedAiEditor
-          ? `${selectedAiEditor.name} karakter/tarz promptları + manşet/SEO/H2 gövde. Talimatlar AI Editörler panelinden yönetilir.`
-          : 'Genel AI hazırlık. Editör seçerseniz o yazarın talimat ve tarzıyla yazar.'}
-      </p>
     </div>
 
     <div>
@@ -1366,7 +1182,11 @@ export function AdminNewsEditor({
         articleTitle={title}
         articleContent={content}
         articleSummary={summary}
-        onThumbnailChange={setThumbnail}
+        onThumbnailChange={(url) => {
+          // eski görselin açıklaması yeni görselle paylaşılmasın
+          if (url !== thumbnail) setImageAlt(title)
+          setThumbnail(url)
+        }}
         onThumbnailCaptionChange={setImageCaption}
         onVideoUrlsChange={(urls) => {
           // ana (1.) video değişince eski kırpma geçersiz; diğer videoların sırası kırpmayı etkilemez
@@ -1398,85 +1218,6 @@ export function AdminNewsEditor({
       />
     ) : null}
 
-    <ArticleBlockEditor
-      value={bodyBlocks}
-      onChange={setBodyBlocks}
-      sourceContent={content}
-      articleTitle={title}
-      articleSummary={summary}
-      availableImages={[
-        ...(thumbnail ? [{ url: thumbnail, caption: imageCaption }] : []),
-        ...additionalImages,
-      ]}
-    />
-
-    {showAiPreview && bodyBlocks.length > 0 && (
-      <section className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-1.5 text-sm font-bold text-[rgb(var(--color-text))]">
-              <Eye className="h-4 w-4 text-[rgb(var(--color-text))]" />
-              AI yayın önizlemesi
-            </p>
-            {aiQualityScore !== null && (
-              <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">
-                Kalite puanı: %{aiQualityScore} ·{' '}
-                {aiGateDecision === 'publish' ? 'yayıma hazır' : 'editör incelemesi gerekli'}
-                {' · '}Canlı kaynak: {aiResearchSources.length}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAiPreview(false)}
-            className="rounded-lg p-1.5 text-[rgb(var(--color-muted))] hover:bg-black/5"
-            aria-label="Önizlemeyi kapat"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <article className="mx-auto max-h-[720px] max-w-3xl overflow-y-auto rounded-xl bg-[rgb(var(--color-surface))] p-5">
-          <h2 className="mb-3 text-2xl font-black leading-tight text-[rgb(var(--color-text))]">
-            {title}
-          </h2>
-          {thumbnail && (
-            <figure className="mb-4 overflow-hidden rounded-xl">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={thumbnail}
-                alt={imageAlt || imageCaption || title || 'Kapak görseli'}
-                className="aspect-[16/9] w-full object-cover"
-              />
-              {imageCaption && (
-                <figcaption className="mt-2 text-xs text-[rgb(var(--color-muted))]">
-                  {imageCaption}
-                </figcaption>
-              )}
-            </figure>
-          )}
-          {spot && (
-            <p className="mb-5 border-l-4 border-[rgb(var(--color-border))] bg-black/[0.03] px-4 py-3 text-base font-medium leading-relaxed text-[rgb(var(--color-text))]">
-              {spot}
-            </p>
-          )}
-          <ArticleBlocksRenderer
-            blocks={aiPreviewBlocks}
-            title={title}
-            longform={articleLayout === 'longform'}
-          />
-          {(socialHeadline || socialStorySummary || socialCaption || pushTitle) && (
-            <div className="mt-6 space-y-2 border-t border-[rgb(var(--color-border))] pt-4 text-xs">
-              <p className="font-bold text-[rgb(var(--color-text))]">Sosyal / bildirim</p>
-              {socialHeadline && <p><span className="text-[rgb(var(--color-muted))]">Manşet:</span> {socialHeadline}</p>}
-              {socialStorySummary && <p><span className="text-[rgb(var(--color-muted))]">Özet:</span> {socialStorySummary}</p>}
-              {socialCaption && <p><span className="text-[rgb(var(--color-muted))]">Açıklama:</span> {socialCaption}</p>}
-              {pushTitle && <p><span className="text-[rgb(var(--color-muted))]">Push:</span> {pushTitle} — {pushText}</p>}
-              <p><span className="text-[rgb(var(--color-muted))]">Okuma:</span> {readingTimeMinutes} dakika</p>
-            </div>
-          )}
-        </article>
-      </section>
-    )}
   </div>
   <div className="min-w-0 space-y-4">
     <div
@@ -1486,115 +1227,15 @@ export function AdminNewsEditor({
     >
       <p className="flex items-center gap-1.5 text-xs font-bold text-[rgb(var(--color-text))]">
         <Share2 className="h-3.5 w-3.5 text-[rgb(var(--color-text))]" />
-        SEO, sosyal medya, bildirim ve medya
+        Paylaşım metinleri
       </p>
       <p className="text-[10px] text-[rgb(var(--color-muted))]">
-        AI “Haberi hazırla” bu alanları görsel ve videoya göre doldurur. Manşet görsel/story üzerinedir; paylaşım özeti manşetin altıdır.
+        AI bu alanları doldurur; paylaşmadan önce düzeltebilirsiniz.
       </p>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">SEO Başlık</label>
-          <span className={`text-[10px] font-mono ${seoTitle.length > 65 ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
-            {seoTitle.length}/65
-          </span>
-        </div>
-        <input
-          type="text"
-          value={seoTitle}
-          onChange={(e) => setSeoTitle(e.target.value)}
-          maxLength={80}
-          placeholder="Arama motorları için optimize başlık (55-65 karakter)..."
-          className={fieldCardInputCls}
-        />
-      </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">SEO Açıklaması</label>
-          <span className={`text-[10px] font-mono ${seoDescription.length > 165 ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
-            {seoDescription.length}/165
-          </span>
-        </div>
-        <textarea
-          value={seoDescription}
-          onChange={(e) => setSeoDescription(e.target.value)}
-          rows={3}
-          maxLength={200}
-          placeholder="Google SERP snippet açıklaması (145-165 karakter)..."
-          className={`${fieldCardInputCls} resize-none`}
-        />
-      </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">SEO Anahtar Kelimeler</label>
-          <button
-            type="button"
-            onClick={() => void generateAiKeywords()}
-            disabled={aiKwLoading}
-            className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-          >
-            {aiKwLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-            {aiKwLoading ? 'Üretiliyor...' : '✨ AI Üret'}
-          </button>
-        </div>
-        {seoKeywords.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {seoKeywords.map((kw) => (
-              <span
-                key={kw}
-                className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400"
-              >
-                {kw}
-                <button
-                  type="button"
-                  onClick={() => setSeoKeywords((prev) => prev.filter((k) => k !== kw))}
-                  className="ml-0.5 text-emerald-600 hover:text-red-500"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={seoKeywordInput}
-            onChange={(e) => setSeoKeywordInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault()
-                const kws = seoKeywordInput.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean)
-                if (kws.length) {
-                  setSeoKeywords((prev) => [...new Set([...prev, ...kws])])
-                  setSeoKeywordInput('')
-                }
-              }
-            }}
-            placeholder="kelime1, kelime2... (virgülle ayır)"
-            className="flex-1 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              const kws = seoKeywordInput.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean)
-              if (kws.length) {
-                setSeoKeywords((prev) => [...new Set([...prev, ...kws])])
-                setSeoKeywordInput('')
-              }
-            }}
-            className="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            Ekle
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Sosyal Medya Başlığı</label>
+          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Görsel üstü başlık</label>
           <span className={`text-[10px] font-mono ${socialHeadline.length > SOCIAL_HEADLINE_MAX ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
             {socialHeadline.length}/{SOCIAL_HEADLINE_MAX}
           </span>
@@ -1611,7 +1252,7 @@ export function AdminNewsEditor({
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Paylaşım Özeti</label>
+          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Görsel üstü özet</label>
           <span className={`text-[10px] font-mono ${socialStorySummary.length > SOCIAL_SUMMARY_MAX ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
             {socialStorySummary.length}/{SOCIAL_SUMMARY_MAX}
           </span>
@@ -1628,7 +1269,7 @@ export function AdminNewsEditor({
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Sosyal Medya Açıklaması</label>
+          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Paylaşım açıklaması</label>
           <span className={`text-[10px] font-mono ${socialCaption.length > SOCIAL_CAPTION_MAX ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
             {socialCaption.length}/{SOCIAL_CAPTION_MAX}
           </span>
@@ -1642,149 +1283,6 @@ export function AdminNewsEditor({
           className={`${fieldCardInputCls} resize-none`}
         />
       </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="flex items-center gap-1 text-xs font-semibold text-[rgb(var(--color-muted))]">
-            <Bell className="h-3 w-3" />
-            Push Bildirim Başlığı
-          </label>
-          <span className={`text-[10px] font-mono ${pushTitle.length > PUSH_TITLE_MAX ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
-            {pushTitle.length}/{PUSH_TITLE_MAX}
-          </span>
-        </div>
-        <input
-          type="text"
-          value={pushTitle}
-          onChange={(e) => setPushTitle(e.target.value)}
-          maxLength={PUSH_TITLE_MAX + 10}
-          placeholder="Kısa bildirim kancası"
-          className={fieldCardInputCls}
-        />
-      </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="text-xs font-semibold text-[rgb(var(--color-muted))]">Push Bildirim Metni</label>
-          <span className={`text-[10px] font-mono ${pushText.length > PUSH_TEXT_MAX ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`}>
-            {pushText.length}/{PUSH_TEXT_MAX}
-          </span>
-        </div>
-        <textarea
-          value={pushText}
-          onChange={(e) => setPushText(e.target.value)}
-          rows={2}
-          maxLength={PUSH_TEXT_MAX + 20}
-          placeholder="Tek net cümle"
-          className={`${fieldCardInputCls} resize-none`}
-        />
-      </div>
-
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className="flex items-center gap-1 text-xs font-semibold text-[rgb(var(--color-muted))]">
-            <Clock className="h-3 w-3" />
-            Okuma Süresi
-          </label>
-        </div>
-        <input
-          type="number"
-          min={1}
-          max={30}
-          value={readingTimeMinutes}
-          onChange={(e) => setReadingTimeMinutes(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
-          className={`${fieldCardInputCls} w-28`}
-        />
-        <p className="mt-1 text-[10px] text-[rgb(var(--color-muted))]">dakika</p>
-      </div>
-
-      <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
-        <p className="text-[11px] font-semibold text-[rgb(var(--color-text))]">Görsel Alt Metni (ALT)</p>
-        <input
-          type="text"
-          value={imageAlt}
-          onChange={(e) => setImageAlt(e.target.value.slice(0, MEDIA_ALT_MAX))}
-          maxLength={MEDIA_ALT_MAX}
-          placeholder="Kapak görseli alt metni"
-          className={fieldCardInputCls}
-        />
-        <p className="text-[11px] font-semibold text-[rgb(var(--color-text))]">Görsel Dosya Adı</p>
-        <input
-          type="text"
-          value={imageFilename}
-          onChange={(e) => setImageFilename(e.target.value.slice(0, MEDIA_FILENAME_MAX))}
-          maxLength={MEDIA_FILENAME_MAX}
-          placeholder="ornek-haber.jpg"
-          className={fieldCardInputCls}
-        />
-      </div>
-
-      {additionalImages.filter((img) => img.url && img.url !== thumbnail).map((img, index) => (
-        <div key={img.url} className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
-          <p className="text-[11px] font-semibold text-[rgb(var(--color-text))]">Ek görsel {index + 1} — ALT / dosya adı</p>
-          <input
-            type="text"
-            value={img.alt ?? ''}
-            onChange={(e) => {
-              const alt = e.target.value.slice(0, MEDIA_ALT_MAX)
-              setAdditionalImages((prev) =>
-                prev.map((item) => (item.url === img.url ? { ...item, alt } : item))
-              )
-            }}
-            maxLength={MEDIA_ALT_MAX}
-            placeholder="Görsel alt metni (ALT)"
-            className={fieldCardInputCls}
-          />
-          <input
-            type="text"
-            value={img.filename ?? ''}
-            onChange={(e) => {
-              const filename = e.target.value.slice(0, MEDIA_FILENAME_MAX)
-              setAdditionalImages((prev) =>
-                prev.map((item) => (item.url === img.url ? { ...item, filename } : item))
-              )
-            }}
-            maxLength={MEDIA_FILENAME_MAX}
-            placeholder="Görsel dosya adı"
-            className={fieldCardInputCls}
-          />
-        </div>
-      ))}
-
-      <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
-        <p className="text-[11px] font-semibold text-[rgb(var(--color-text))]">Video Alt Metni</p>
-        <input
-          type="text"
-          value={videoAlt}
-          onChange={(e) => setVideoAlt(e.target.value.slice(0, MEDIA_ALT_MAX))}
-          maxLength={MEDIA_ALT_MAX}
-          placeholder="Video alt metni"
-          className={fieldCardInputCls}
-        />
-        <p className="text-[11px] font-semibold text-[rgb(var(--color-text))]">Video Dosya Adı</p>
-        <input
-          type="text"
-          value={videoFilename}
-          onChange={(e) => setVideoFilename(e.target.value.slice(0, MEDIA_FILENAME_MAX))}
-          maxLength={MEDIA_FILENAME_MAX}
-          placeholder="ornek-haber.mp4"
-          className={fieldCardInputCls}
-        />
-      </div>
-    </div>
-
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">
-        Makale görünümü
-      </label>
-      <select
-        value={articleLayout}
-        onChange={(event) => setArticleLayout(event.target.value === 'longform' ? 'longform' : 'standard')}
-        className={fieldInputCls}
-      >
-        <option value="standard">Standart haber</option>
-        <option value="longform">Gezi / longform (geniş ve ferah)</option>
-      </select>
     </div>
 
     <div className="flex flex-wrap items-end gap-3">
@@ -1809,6 +1307,7 @@ export function AdminNewsEditor({
             } else {
               setCategoryId(next)
             }
+            setIsBreaking(next === 'son-dakika')
             if (next === 'dunya') {
               setCitySlug('')
               setDistrictSlug('')
@@ -1906,7 +1405,7 @@ export function AdminNewsEditor({
         <>
           <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">
             Şehir
-            <span className="ml-1 text-[rgb(var(--color-muted))] font-normal">(isteğe bağlı · yerel akışta da görünür)</span>
+            <span className="ml-1 text-[rgb(var(--color-muted))] font-normal">(isteğe bağlı · etiket ve konum olarak kullanılır)</span>
           </label>
           <select
             value={citySlug}
@@ -1959,198 +1458,11 @@ export function AdminNewsEditor({
       )}
     </div>
 
-    <div className="flex items-center justify-between rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3">
-      <div className="flex items-center gap-2">
-        <Zap className={`h-4 w-4 ${isBreaking ? 'text-red-500' : 'text-[rgb(var(--color-muted))]'}`} />
-        <div>
-          <p className="text-sm font-semibold text-[rgb(var(--color-text))]">Son Dakika</p>
-          <p className="text-[11px] text-[rgb(var(--color-muted))]">
-            Ulusal haberlerde ana sayfa ve /kategori/son-dakika. Yerel veya Kıbrıs haberlerinde yalnızca o sayfada görünür.
-          </p>
-        </div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={isBreaking}
-        aria-label="Son Dakika"
-        onClick={() => setIsBreaking((v) => !v)}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-          isBreaking ? 'bg-red-500' : 'bg-[rgb(var(--color-border))]'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-            isBreaking ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
-    </div>
-
-    <div className="flex items-center justify-between rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3">
-      <div className="flex items-center gap-2">
-        <Star className={`h-4 w-4 ${featured ? 'text-amber-500' : 'text-[rgb(var(--color-muted))]'}`} />
-        <div>
-          <p className="text-sm font-semibold text-[rgb(var(--color-text))]">Genelde öne çıkan</p>
-          <p className="text-[11px] text-[rgb(var(--color-muted))]">
-            nahaber.com ana sayfa öne çıkan slider&apos;ında görünür. Yerel kategori ağacı buraya girmez. Açınca haber otomatik Yayında olur.
-          </p>
-        </div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={featured}
-        aria-label="Genelde öne çıkan"
-        onClick={() => {
-          setFeatured((v) => {
-            const next = !v
-            if (next && status !== 'published') {
-              setStatus('published')
-              toast.success('Öne çıkan için durum Yayında olarak ayarlandı')
-            }
-            return next
-          })
-        }}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-          featured ? 'bg-amber-500' : 'bg-[rgb(var(--color-border))]'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-            featured ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
-    </div>
-
-    <div className="flex items-center justify-between rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3">
-      <div className="flex items-center gap-2">
-        <MapPin className={`h-4 w-4 ${localFeatured ? 'text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]'}`} />
-        <div>
-          <p className="text-sm font-semibold text-[rgb(var(--color-text))]">Yerelde öne çıkan</p>
-          <p className="text-[11px] text-[rgb(var(--color-muted))]">
-            Yalnızca seçili ilin yerel sayfasındaki öne çıkan carousel&apos;de görünür. İl zorunlu. Açınca haber otomatik Yayında olur.
-          </p>
-        </div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={localFeatured}
-        aria-label="Yerelde öne çıkan"
-        onClick={() => {
-          setLocalFeatured((v) => {
-            const next = !v
-            if (next && !citySlug.trim()) {
-              toast.error('Yerelde öne çıkan için önce il seçin')
-              return v
-            }
-            if (next && status !== 'published') {
-              setStatus('published')
-              toast.success('Öne çıkan için durum Yayında olarak ayarlandı')
-            }
-            return next
-          })
-        }}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-          localFeatured ? 'bg-sky-500' : 'bg-[rgb(var(--color-border))]'
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-            localFeatured ? 'translate-x-6' : 'translate-x-1'
-          }`}
-        />
-      </button>
-    </div>
-
-    <div className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-[rgb(var(--color-text))]">Canlı Blog</p>
-          <p className="text-[11px] text-[rgb(var(--color-muted))]">
-            Açıkken /canli/{'{slug}'} sayfasında güncelleme akışı gösterilir
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isLiveBlog}
-          aria-label="Canlı Blog"
-          onClick={() => setIsLiveBlog((v) => !v)}
-          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-            isLiveBlog ? 'bg-emerald-500' : 'bg-[rgb(var(--color-border))]'
-          }`}
-          aria-pressed={isLiveBlog}
-        >
-          <span
-            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-              isLiveBlog ? 'translate-x-6' : 'translate-x-1'
-            }`}
-          />
-        </button>
-      </div>
-      {isLiveBlog ? (
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <input
-              value={liveUpdateDraft}
-              onChange={(e) => setLiveUpdateDraft(e.target.value)}
-              placeholder="Yeni canlı güncelleme ekle..."
-              className={`${fieldInputCls} flex-1`}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const content = liveUpdateDraft.trim()
-                if (!content) return
-                setLiveUpdates((prev) => [
-                  {
-                    id: `u-${Date.now()}`,
-                    content,
-                    timestamp: new Date().toISOString(),
-                    author: 'Editör',
-                  },
-                  ...prev,
-                ])
-                setLiveUpdateDraft('')
-              }}
-              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-            >
-              Ekle
-            </button>
-          </div>
-          {liveUpdates.length > 0 ? (
-            <ul className="max-h-48 space-y-2 overflow-y-auto text-xs text-[rgb(var(--color-text))]">
-              {liveUpdates.map((u) => (
-                <li
-                  key={u.id}
-                  className="flex items-start justify-between gap-2 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1">{u.content}</span>
-                  <button
-                    type="button"
-                    onClick={() => setLiveUpdates((prev) => prev.filter((x) => x.id !== u.id))}
-                    className="shrink-0 text-[rgb(var(--color-muted))] hover:text-red-500"
-                    aria-label="Güncellemeyi sil"
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-[11px] text-[rgb(var(--color-muted))]">Henüz güncelleme yok.</p>
-          )}
-        </div>
-      ) : null}
-    </div>
-
     <div>
       <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[rgb(var(--color-muted))]">
         <Hash className="h-3.5 w-3.5" />
         Etiketler
+        <span className="font-normal">(paylaşımda en fazla 5 etiket: önce il, ilçe ve kategori, sonra buradakiler)</span>
       </label>
       <div className="mb-2 flex flex-wrap gap-1.5">
         {tags.map((tag, i) => (

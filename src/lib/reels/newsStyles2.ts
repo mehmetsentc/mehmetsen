@@ -12,7 +12,7 @@
  * Saf çizim (I/O yok).
  */
 import type { SKRSContext2D } from '@napi-rs/canvas'
-import { FONT_ANTON, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_SERIF, FONT_XB, SAFE, roundRectPath, span } from './reelTheme'
+import { houseText, FONT_ANTON, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_SERIF, FONT_XB, SAFE, roundRectPath, span } from './reelTheme'
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { categoryLook } from './categoryLook'
 import { chunkAt, emphasisIndex, fitLines, scrim, sensitivePill, shadowOff, shadowOn, up, type NewsStyleFrame } from './newsStyles'
@@ -203,7 +203,7 @@ export function sideLabel(ctx: SKRSContext2D, k: number) {
   ctx.fillStyle = '#fff'
   shadowOn(ctx, 8, 0.6)
   ctx.textBaseline = 'middle'
-  ctx.fillText('NAHABER.COM', 0, 0)
+  ctx.fillText(houseText('NAHABER.COM'), 0, 0)
   ctx.restore()
 }
 
@@ -423,7 +423,7 @@ function drawBant(ctx: SKRSContext2D, f: ExtraFrame) {
   ctx.font = `68px ${FONT_XB}`
   ctx.fillStyle = '#fff'
   ctx.textBaseline = 'middle'
-  const name = 'NaHaber'
+  const name = houseText('NaHaber')
   const w = ctx.measureText(name).width
   const mh = 70
   const mw = f.mark ? mh * (f.mark.width / f.mark.height) + 18 : 0
@@ -616,7 +616,7 @@ function drawMagazin(ctx: SKRSContext2D, f: ExtraFrame) {
       ctx.restore()
     }
     ctx.font = `34px ${FONT_XB}`
-    const label = 'NaHaber'
+    const label = houseText('NaHaber') || up(f.category || 'HABER')
     const lw = ctx.measureText(label).width + 24
     ctx.fillStyle = f.pal.main
     ctx.fillRect(cx + 64, cy - 44, lw, 48)

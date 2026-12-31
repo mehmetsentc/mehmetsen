@@ -89,7 +89,7 @@ export function MobileHome() {
 
   useEffect(() => {
     void refreshCounts()
-    const id = window.setInterval(() => void refreshCounts(), 120_000)
+    const id = window.setInterval(() => { if (!document.hidden) void refreshCounts() }, 120_000)
     return () => window.clearInterval(id)
   }, [refreshCounts])
 

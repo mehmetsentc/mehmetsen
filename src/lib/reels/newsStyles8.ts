@@ -13,7 +13,7 @@
  * Çipler haber metninden çıkar (turizmFacts); metinde olmayan çip çizilmez. Saf çizim (I/O yok).
  */
 import { createCanvas, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
-import { FONT_BLACK, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_XB, SAFE, roundRectPath, span } from './reelTheme'
+import { houseText, FONT_BLACK, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_XB, SAFE, roundRectPath, span } from './reelTheme'
 import { REEL_H, REEL_W } from './timeline'
 import { fitLines, up } from './newsStyles'
 import type { CatFrame } from './newsStyles3'
@@ -468,7 +468,7 @@ function drawBinis(ctx: SKRSContext2D, f: TurizmFrame, lk: Look) {
   ctx.fillRect(BK.x, sy, BK.w, 70)
   label(ctx, up(f.category), BK.x + 36, sy + 22, '#fff', 28, 4)
   ctx.font = `28px ${FONT_BLACK}`
-  label(ctx, 'NaHaber', BK.x + BK.w - 36 - ctx.measureText('NaHaber').width - 30, sy + 22, '#fff', 28, 2)
+  label(ctx, houseText('NaHaber'), BK.x + BK.w - 36 - ctx.measureText('NaHaber').width - 30, sy + 22, '#fff', 28, 2)
   let y = sy + 100
   const to = d?.route?.[1] ?? d?.place ?? null
   const from = d?.route?.[0] ?? null

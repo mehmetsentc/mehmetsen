@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 export const FIELD = 'h-10 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-sm text-[rgb(var(--color-text))]'
 export const CARD = 'rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4'
 
-export function useGuideData<T>(kind: 'pharmacies' | 'jobs', city: GuideCitySlug) {
+export function useGuideData<T>(kind: 'jobs', city: GuideCitySlug) {
   const [state, setState] = useState<{ data: T | null; error: string | null }>({ data: null, error: null })
   const [turn, setTurn] = useState(0)
   useEffect(() => {

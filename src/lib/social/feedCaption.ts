@@ -13,8 +13,7 @@
 
 import { neutralizeSocialText } from './sensitiveNews'
 import { isFaithfulSocialHeadline } from './socialFactualFidelity'
-
-const DEFAULT_HASHTAGS = ['#NaHaber', '#Çanakkale', '#SonDakika']
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 /** Manşet sonunda bırakılmaması gereken bağlaç / sıfat / yarım öbekler */
 const DANGLING_TAIL_RE =
@@ -463,7 +462,7 @@ export function buildFeedCaption(input: FeedCaptionInput): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   const url = input.articleUrl?.trim() || ''
-  const tags = (input.hashtags?.length ? input.hashtags : DEFAULT_HASHTAGS)
+  const tags = (input.hashtags?.length ? input.hashtags : DEFAULT_SHARE_TAGS)
     .map((t) => {
       const s = String(t).trim()
       return s.startsWith('#') ? s : `#${s}`

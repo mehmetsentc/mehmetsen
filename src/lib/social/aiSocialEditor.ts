@@ -21,6 +21,7 @@ import { isGarbledSocialCopy, repairSocialCopyAgainstSource } from './socialFact
 import { recordDirectDeepSeekObservation } from '@/lib/ai/deepseekClient'
 import { runAI } from '@/lib/ai/router/aiRouter'
 import { shouldUseMultiProviderChain } from '@/lib/ai/router/flags'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash'
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -192,8 +193,8 @@ function parseAISocialJSON(raw: string, title: string, description = ''): AISoci
       typeof v === 'string' && v.trim() ? v.trim() : fallback
     const tags: string[] = Array.isArray(p.hashtags)
       ? p.hashtags.map((t) => { const s = String(t).trim(); return s.startsWith('#') ? s : `#${s}` }).slice(0, 5)
-      : ['#NaHaber', '#Çanakkale', '#SonDakika', '#Haber', '#Türkiye']
-    while (tags.length < 5) tags.push('#NaHaber')
+      : []
+    for (const t of DEFAULT_SHARE_TAGS) if (tags.length < 5 && !tags.includes(t)) tags.push(t)
     const fidelity = (s: string) =>
       guardRoles(repairSocialCopyAgainstSource(s, title, description), `${title}\n${description}`).text
     let caption = clampCaptionBody(fidelity(str(p.caption, `📰 ${title}`)), CAPTION_MAX)

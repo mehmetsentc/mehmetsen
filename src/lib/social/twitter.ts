@@ -8,6 +8,7 @@ import type { SocialPublishPayload, SocialPublishResult } from './types'
 import { isSocialTestMode, TEST_ENV_TEXT } from './testEnvironment'
 import { clampAtWordBoundary } from './feedCaption'
 import { rewriteForPlatform } from '@/services/metaAiRewriteService'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 // ── OAuth 1.0a yardımcıları ────────────────────────────────────────────────
 
@@ -93,9 +94,9 @@ function buildTweetText(payload: SocialPublishPayload, bodyOverride?: string): s
             const s = String(t).trim()
             return s.startsWith('#') ? s : `#${s}`
           })
-          .slice(0, 3)
+          .slice(0, 5)
           .join(' ')
-      : '#NaHaber #Çanakkale #SonDakika'
+      : DEFAULT_SHARE_TAGS.join(' ')
   const separator = '\n\n'
   const available = Math.max(40, maxText - tags.length - separator.length * (url ? 2 : 1))
 
@@ -142,7 +143,7 @@ export async function publishToTwitter(
   if (ai.enabled) {
     tweetBody = ai.caption
     if (ai.hashtags.length) {
-      tweetPayload = { ...payload, hashtags: ai.hashtags }
+      tweetPayload = { ...payload, hashtags: (payload.hashtags?.length ?? 0) >= 5 ? payload.hashtags : ai.hashtags }
     }
   }
 

@@ -18,6 +18,7 @@ import { ensureFonts, FONT_MD, FONT_XB, NAVY, RED, resolveFfmpegPath, roundRectP
 import { introSeconds, originalFrame, splitIntroText, type IntroText } from './originalOverlayRules'
 import { wrapLines } from './timeline'
 import { logoFilterPrefix } from './watermark'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /** Platformların kabul ettiği dosya boyutunun altında kalsın (Instagram: 300 MB). */
 const MAX_OUT_BYTES = 270 * 1024 * 1024
@@ -57,12 +58,17 @@ function run(ffmpeg: string, args: string[], timeoutMs: number): Promise<{ code:
   })
 }
 
+/** Yerel videonun boyutu ve süresi (okunamazsa null). */
+export async function videoInfo(ffmpeg: string, input: string): Promise<SourceInfo | null> {
+  return parseSourceInfo((await run(ffmpeg, ['-hide_banner', '-i', input], 20_000)).err)
+}
+
 type Layer = { png: Buffer; x: number; y: number }
 
 /** Filigran: NaHaber.com (özel imzada o ad, imzasızda yok). Dikey videoda sağ kenarda dikey, yatay videoda sağ üstte. */
 export function watermarkLayer(W: number, H: number, sig?: VideoSignature | null): Layer | null {
   const label = sig?.mode === 'custom' ? sig.name?.trim() || (sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : '') : ''
-  if (sig && sig.mode !== 'nahaber' && !label) return null
+  if (!label && (isPublicSiteClosed() || (sig && sig.mode !== 'nahaber'))) return null
   const parts: Array<[string, string]> = label ? [[label, WHITE]] : [['Na', WHITE], ['Haber', RED], ['.com', WHITE]]
   const u = Math.min(W, H) / 1080
   const size = 46 * u

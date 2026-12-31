@@ -20,8 +20,8 @@ const APP = join(process.cwd(), 'src/app')
 const ROUTES = [...pageRoutes(join(APP, 'admin'), APP), ...pageRoutes(join(APP, 'social-studio'), APP)]
 
 describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
-  it('envanterdeki 138 yönetim sayfası taranır', () => {
-    expect(ROUTES.length).toBe(138)
+  it('envanterdeki 137 yönetim sayfası taranır', () => {
+    expect(ROUTES.length).toBe(137)
   })
 
   it('her yönetim sayfası tam bir çalışma alanına düşer', () => {
@@ -46,7 +46,7 @@ describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
     expect(workspaceForPath('/admin/ai/news')?.id).toBe('haber')
     expect(workspaceForPath('/admin/newsroom')?.id).toBe('operasyon')
     expect(workspaceForPath('/admin/canonical-drafts/rights')?.id).toBe('organizasyon')
-    for (const p of ['/admin/events', '/admin/eczaneler', '/admin/is-ilanlari', '/admin/job-classifieds']) expect(workspaceForPath(p)?.id).toBe('rehber')
+    for (const p of ['/admin/events', '/admin/is-ilanlari', '/admin/job-classifieds']) expect(workspaceForPath(p)?.id).toBe('rehber')
     expect(workspaceForPath('/admin/ads')?.id).toBe('sistem')
     expect(workspaceForPath('/social-studio/accounts')?.id).toBe('sosyal')
     expect(workspaceForPath('/feed')).toBeNull()

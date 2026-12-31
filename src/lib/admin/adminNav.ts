@@ -86,7 +86,6 @@ const HABER: AdminNavTab[] = [
 /** Veriyi zamanlı görevler toplar; bu ekranlar içerik üretimi için gösterir. İş Kariyer: kullanıcıların girdiği ilanlar. */
 const REHBER: AdminNavTab[] = [
   { id: 'etkinlik', href: '/admin/events', label: 'Etkinlikler', anyOf: ['news:read'] },
-  { id: 'eczane', href: '/admin/eczaneler', label: 'Eczaneler', anyOf: ['news:read'] },
   { id: 'is-ilani', href: '/admin/is-ilanlari', label: 'İş İlanları', anyOf: ['news:read'] },
   { id: 'is-kariyer', href: '/admin/job-classifieds', label: 'İş Kariyer', anyOf: ['news:publish'], more: true },
 ]

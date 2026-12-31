@@ -12,6 +12,7 @@ import { captionBox, dekOf, designLabel, type DesignContent, type DesignRenderer
 import type { CategoryDesignId } from './categoryDesigns'
 import { createTopicDesign, TOPIC_FILLS } from './topicDesignDraw'
 import { isTopicId, TOPIC_FALLBACK, type TopicId } from './topicFacts'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * Dolgu: yalnız ekranın alttaki dörtte biri (480 piksel) tam dolu; üstü görsele azalarak karışır.
@@ -429,7 +430,7 @@ export { repeatsHeadline, type DesignContent, type DesignFrame, type DesignRende
 export type DesignBrand = { sign: string | null; url: string | null }
 /** Video imzası → bantta ve kapanışta görünen ad / adres. */
 export function designBrand(sig: VideoSignature | null | undefined): DesignBrand {
-  if (!sig || sig.mode === 'nahaber') return { sign: 'NaHaber', url: 'nahaber.com' }
+  if (!sig || sig.mode === 'nahaber') return isPublicSiteClosed() ? { sign: null, url: null } : { sign: 'NaHaber', url: 'nahaber.com' }
   const handle = sig.mode === 'custom' ? sig.handle?.trim().replace(/^@/, '') || null : null
   const name = sig.mode === 'custom' ? sig.name?.trim() || null : null
   return { sign: name ?? handle, url: handle ? `@${handle}` : null }
@@ -453,7 +454,7 @@ function netDesign(c: DesignContent, brand: DesignBrand): DesignRenderer {
 /** Her tasarımın dolgu renkleri (test: açık renk ve kahverengi yok). */
 export const DESIGN_FILLS: ReadonlyArray<[string, string]> = [['saglik', NET.paper], ...TOPIC_FILLS, ...Object.entries(D).flatMap(([id, d]): Array<[string, string]> => (d.bg2 ? [[id, d.bg], [id, d.bg2]] : [[id, d.bg]]))]
 
-export function createCategoryDesign(id: CategoryDesignId, c: DesignContent, brand: DesignBrand = { sign: 'NaHaber', url: 'nahaber.com' }): DesignRenderer {
+export function createCategoryDesign(id: CategoryDesignId, c: DesignContent, brand: DesignBrand = designBrand(null)): DesignRenderer {
   // KONU TASARIMI: gereken bilgi (skor, tablo, söz) haberde yoksa sıradaki daha sade tasarım
   if (isTopicId(id)) return createTopicDesign(id, c) ?? createCategoryDesign(TOPIC_FALLBACK[id], c, brand)
   if (id === 'saglik') return netDesign(c, brand)

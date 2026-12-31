@@ -667,7 +667,7 @@ export function EditMediaSection({
           </div>
         ) : (
           <p className="py-3 text-center text-xs text-[rgb(var(--color-muted))]">
-            Henüz ek görsel yok — paragraflar arasına yerleştirilecek görseller için &quot;Ek görsel ekle&quot; butonunu kullanın
+            Henüz ek görsel yok — çoklu görselli gönderi ve videoda kullanmak için ekleyin
           </p>
         )}
       </div>

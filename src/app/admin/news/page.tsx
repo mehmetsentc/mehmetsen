@@ -11,27 +11,22 @@ import { RawArticlesPanel } from '@/components/admin/crawler/RawArticlesPanel'
 import toast from 'react-hot-toast'
 import { logEditorialAction } from '@/lib/editorialAuditClient'
 import {
-  Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle,
-  ExternalLink, Wand2, Loader2,
-  Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
-  ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
-  Facebook, Instagram, ChevronDown, ArrowDownWideNarrow, Clapperboard,
-  LayoutTemplate, MoreHorizontal,
+  Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Wand2, Loader2,
+  Newspaper, Tag, Globe, Pencil, X, ChevronLeft, ChevronRight, Share2,
+  Smartphone, Facebook, Instagram, ChevronDown, Clapperboard, LayoutTemplate, MoreHorizontal,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
 import { ADMIN_FIELD, AdminSubTabs, AdminTabs } from '@/components/admin/ui/AdminTabs'
 import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
-import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
 import { packListMemory, restoreListMemory, recallPage, type PageMemory } from '@/lib/admin/listMemory'
-import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
+import { adminNewsService, type AdminNewsFilter, type AdminNewsItem } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
 import { sharedFormatsLabel } from '@/components/admin/news/shareFormatsLabel'
 import { cn } from '@/lib/utils'
-import { formatCount } from '@/lib/postUtils'
 import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 import type { QueryDocumentSnapshot } from 'firebase/firestore'
@@ -65,7 +60,6 @@ import {
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { CategoryFilterPicker } from '@/components/admin/news/CategoryFilterPicker'
 import { adminCategoryFilterGroups, categoryFamily, categoryRootOf, hasSubcategories } from '@/lib/news/adminCategoryTree'
-import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { ReelTemplateGallery, type GalleryNews } from '@/components/admin/social/ReelTemplateGallery'
@@ -114,16 +108,13 @@ function mergeTags(existing: string[], incoming: string[]): string[] {
 type NewsTabGroup = 'all' | 'yayin' | 'onay' | 'draft' | 'removed' | 'raw'
 const NEWS_TAB_GROUPS: { id: NewsTabGroup; label: string; subs?: AdminNewsFilter[]; title?: string }[] = [
   { id: 'all', label: 'Tümü', subs: ['all'] },
-  { id: 'yayin', label: 'Yayında', subs: ['published', 'featured', 'local-featured'] },
+  { id: 'yayin', label: 'Yayında', subs: ['published'] },
   { id: 'onay', label: 'Onay', subs: ['pending', 'review', 'duplicate'], title: 'Onay bekleyen, incelemedeki ve tekrar haberler' },
   { id: 'draft', label: 'Taslak', subs: ['draft'] },
   { id: 'removed', label: 'Kaldırıldı', subs: ['removed'] },
   { id: 'raw', label: 'Ham Haberler', title: 'Kaynak sitelerden gelen, henüz yazılmamış haberler' },
 ]
 const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
-  published: 'Tümü',
-  featured: 'Genelde öne çıkan',
-  'local-featured': 'Yerelde öne çıkan',
   pending: 'Onay bekliyor',
   review: 'İnceleme',
   duplicate: 'Tekrar haber',
@@ -133,7 +124,7 @@ const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
 // Varsayılan değerin karşılığı boştur → parametre yazılmaz. URL'den okunan değer bu listelerle doğrulanır.
 const DESK_VIEW_PARAM: Record<DeskView, string> = { all: '', fix: 'duzeltilecek', same: 'ayni' }
 const PROVINCE_SLUGS: readonly string[] = TURKISH_PROVINCES.map((p) => p.slug)
-const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed', 'featured', 'local-featured']
+const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed']
 const LIST_MEMORY_KEY = 'nahaber:admin-haber-listesi'
 /** Listeden ayrılıp dönünce kalınan sayfa (yalnız bu sekmenin belleğinde). */
 let lastNewsPage: PageMemory<QueryDocumentSnapshot | null> | null = null
@@ -255,32 +246,6 @@ function AiToolbar({
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-// ── SEO Preview Panel ──────────────────────────────────────────────────────
-function SeoPreview({ post }: { post: AdminNewsItem }) {
-  const title = post.seoTitle || post.title
-  const desc = post.seoDescription || post.summary || ''
-  const url = `nahaber.com${ROUTES.NEWS_DETAIL(post.slug || post.id)}`
-
-  return (
-    <div className="border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Google Önizlemesi</p>
-      <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-        <p className="text-xs text-green-700 dark:text-green-400">{url}</p>
-        <p className="mt-0.5 line-clamp-1 text-lg font-medium text-[rgb(var(--color-text))]">{title}</p>
-        <p className="mt-1 line-clamp-2 text-sm text-[rgb(var(--color-muted))]">{desc || 'Meta açıklama eksik.'}</p>
-      </div>
-      <div className="mt-2 flex gap-3 text-[10px]">
-        <span className={cn('font-semibold', title.length >= 50 && title.length <= 65 ? 'text-emerald-600' : 'text-amber-600')}>
-          Başlık: {title.length}/65 karakter
-        </span>
-        <span className={cn('font-semibold', desc.length >= 145 && desc.length <= 160 ? 'text-emerald-600' : 'text-amber-600')}>
-          Açıklama: {desc.length}/160 karakter
-        </span>
-      </div>
     </div>
   )
 }
@@ -595,66 +560,6 @@ function InlineCityChanger({
   )
 }
 
-function InlineFlagToggle({
-  active,
-  label,
-  title,
-  icon: Icon,
-  activeClass,
-  onToggle,
-  disabled,
-  variant = 'metadata',
-}: {
-  active: boolean
-  label: string
-  title: string
-  icon: typeof Star
-  activeClass: string
-  onToggle: () => Promise<void>
-  disabled?: boolean
-  variant?: 'metadata' | 'action'
-}) {
-  const [saving, setSaving] = useState(false)
-
-  const handleClick = async () => {
-    if (disabled || saving) return
-    setSaving(true)
-    try {
-      await onToggle()
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const isAction = variant === 'action'
-
-  return (
-    <button
-      type="button"
-      onClick={() => void handleClick()}
-      disabled={disabled || saving}
-      title={title}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center gap-1 font-bold transition-colors disabled:opacity-50',
-        isAction
-          ? 'rounded-lg border px-2.5 py-1.5 text-[11px]'
-          : 'rounded-md border px-1.5 py-0.5 text-[10px]',
-        active
-          ? activeClass
-          : 'border-transparent text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]'
-      )}
-    >
-      {saving ? (
-        <Loader2 className={cn('animate-spin', isAction ? 'h-3 w-3' : 'h-2.5 w-2.5')} />
-      ) : (
-        <Icon className={cn(isAction ? 'h-3 w-3' : 'h-2.5 w-2.5', active && 'fill-current')} />
-      )}
-      {label}
-    </button>
-  )
-}
-
 // ── Paylaşım durumu rozeti ───────────────────────────────────────────────────
 // Yayındaki haberin satırında her zaman görünür: «Paylaşıldı: Reels · Gönderi» / «Video var · paylaşılmadı» /
 // «Paylaşılmadı». Üzerine gelince (ya da klavyeyle odaklanınca) hangi hesapta, hangi biçimde paylaşıldığı listelenir.
@@ -877,9 +782,6 @@ function NewsRow({
   onEdit,
   onCategoryChange,
   onCityChange,
-  onFeaturedChange,
-  onLocalFeaturedChange,
-  onBreakingChange,
   actionLoading,
   same,
   tabFilter,
@@ -896,9 +798,6 @@ function NewsRow({
   onEdit: (p: AdminNewsItem) => void
   onCategoryChange: (postId: string, categoryId: string) => Promise<void>
   onCityChange: (postId: string, citySlug: string, cityName: string, extra?: CityExtra) => Promise<void>
-  onFeaturedChange: (postId: string, featured: boolean) => Promise<void>
-  onLocalFeaturedChange: (postId: string, localFeatured: boolean) => Promise<void>
-  onBreakingChange: (postId: string, isBreaking: boolean) => Promise<void>
   actionLoading: string | null
   same?: SameStoryRowInfo
   /** Aktif sekme — satırdaki durum rozeti sekmeyle aynıysa gizlenir (tekrar bilgi). */
@@ -910,7 +809,6 @@ function NewsRow({
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showAi, setShowAi] = useState(false)
-  const [showSeo, setShowSeo] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [clusterData, setClusterData] = useState<ClusterInfo | null>(null)
   const [clusterLoading, setClusterLoading] = useState(false)
@@ -935,7 +833,6 @@ function NewsRow({
       setToolsOpen(false)
       setPopoverMode(null)
       setShowAi(false)
-      setShowSeo(false)
       setShowCards(false)
       setShowReelGallery(false)
       setShowDeleteConfirm(false)
@@ -944,7 +841,7 @@ function NewsRow({
     return () => window.removeEventListener(ROW_TOOLS_EVENT, onOther)
   }, [post.id])
   const showTools =
-    toolsOpen || popoverMode !== null || sharingMode !== null || showAi || showSeo || showCards || showReelGallery || showDeleteConfirm
+    toolsOpen || popoverMode !== null || sharingMode !== null || showAi || showCards || showReelGallery || showDeleteConfirm
   // Tekrar haber: yalnızca TEKRAR rozeti — Bekliyor/Arşiv yanıltıcı
   const rowStatus = post.needsReview ? 'review' : (post.status ?? 'draft')
   const badge = post.isDuplicate || tabFilter === rowStatus
@@ -953,16 +850,6 @@ function NewsRow({
       ? STATUS_BADGE.review
       : (STATUS_BADGE[post.status ?? 'draft'] ?? STATUS_BADGE.draft)
   const canShare = newsHasShareImage(post)
-  const nationalFeaturedOn =
-    post.featured === true &&
-    isNationalFeaturedEligible({ categoryId: post.categoryId, citySlug: post.citySlug })
-  const localFeaturedOn = isAdminLocalFeatured({
-    categoryId: post.categoryId,
-    citySlug: post.citySlug,
-    featured: post.featured,
-    localFeatured: post.localFeatured,
-  })
-
   useEffect(() => {
     setSocialPublished(!!post.socialPublished)
     setStoryPublished(!!post.storyPublished)
@@ -980,7 +867,6 @@ function NewsRow({
       setToolsOpen(false)
       setPopoverMode(null)
       setShowAi(false)
-      setShowSeo(false)
       setShowReelGallery(false)
       setShowDeleteConfirm(false)
     } else {
@@ -1018,21 +904,6 @@ function NewsRow({
             >
               {post.title}
             </button>
-            {nationalFeaturedOn && (
-              <span title="Genelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                <Star className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Genelde öne çıkan</span>
-              </span>
-            )}
-            {localFeaturedOn && (
-              <span title="Yerelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
-                <MapPin className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Yerelde öne çıkan</span>
-              </span>
-            )}
-            {post.isBreaking && (
-              <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/30 dark:text-red-300">
-                <Zap className="h-2.5 w-2.5 fill-current" />Son Dakika
-              </span>
-            )}
             {post.isDuplicate && (
               <span className="shrink-0 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
                 🔁 TEKRAR
@@ -1059,40 +930,6 @@ function NewsRow({
             </div>
             <div className="contents 2xl:col-start-1 2xl:mt-0.5 2xl:flex 2xl:flex-wrap 2xl:items-center 2xl:gap-x-1.5 2xl:gap-y-0.5">
             <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))] 2xl:hidden" />
-            <InlineFlagToggle
-              active={nationalFeaturedOn}
-              label="Genelde"
-              title={nationalFeaturedOn ? 'Ana sayfa öne çıkanından kaldır' : 'Ana sayfada öne çıkan yap (otomatik Yayında)'}
-              icon={Star}
-              activeClass="border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-              onToggle={() => onFeaturedChange(post.id, !nationalFeaturedOn)}
-              disabled={busy}
-            />
-            <InlineFlagToggle
-              active={localFeaturedOn}
-              label="Yerelde"
-              title={localFeaturedOn ? 'Yerel sayfa öne çıkanından kaldır' : 'Bu ilin yerel sayfasında öne çıkan yap (il gerekli)'}
-              icon={MapPin}
-              activeClass="border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]"
-              onToggle={() => onLocalFeaturedChange(post.id, !localFeaturedOn)}
-              disabled={busy}
-            />
-            <InlineFlagToggle
-              active={!!post.isBreaking}
-              label="Son Dakika"
-              title={post.isBreaking ? 'Son dakikayı kaldır' : 'Son dakika yap (ulusal: ana sayfa + /kategori/son-dakika; yerel/kıbrıs kendi sayfasında kalır)'}
-              icon={Zap}
-              activeClass="border-red-300 bg-red-100 text-red-800 dark:border-red-800 dark:bg-red-900/40 dark:text-red-200"
-              onToggle={() => onBreakingChange(post.id, !post.isBreaking)}
-              disabled={busy}
-            />
-            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))]" />
-            {post.readingTimeMinutes && <span className="flex items-center gap-1" title="Okuma süresi"><Clock className="h-2.5 w-2.5" />{post.readingTimeMinutes} dk</span>}
-            <span className="flex items-center gap-1 font-semibold tabular-nums text-[rgb(var(--color-text))]" title={`${formatCount(post.viewsCount ?? 0)} görüntülenme · oturum başına en fazla 1 sayım`}>
-              <Eye className="h-2.5 w-2.5" />
-              {formatCount(post.viewsCount ?? 0)}
-              <span className="sr-only">görüntülenme</span>
-            </span>
             <span className="whitespace-nowrap 2xl:hidden">{publishedAt}</span>
             {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
             </div>
@@ -1136,7 +973,7 @@ function NewsRow({
           ) : null}
         </div>
 
-        {/* Ana eylemler: bekleyende Onayla/Reddet, diğerlerinde Düzenle (+ Görüntüle); ikinciller ⋯ içinde */}
+        {/* Ana eylemler: bekleyende Onayla/Reddet, diğerlerinde Düzenle; ikinciller ⋯ içinde */}
         <div className="flex shrink-0 flex-col items-end gap-1 xl:w-[248px] xl:flex-row xl:items-center xl:justify-end">
           {badge ? (
             <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden', badge.cls)}>{badge.label}</span>
@@ -1166,18 +1003,12 @@ function NewsRow({
                 <Pencil className="h-3.5 w-3.5" />Düzenle
               </button>
             )}
-            {post.status === 'published' && (
-              <a href={ROUTES.NEWS_DETAIL(post.slug || post.id)} target="_blank" rel="noopener noreferrer"
-                className={iconBtn} title="Sitede görüntüle" aria-label="Görüntüle">
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
             <button
               type="button"
               onClick={toggleTools}
               aria-expanded={showTools}
               aria-label="Paylaş ve araçlar"
-              title="Paylaş ve araçlar — Hikâye, Post, Reels, Kart, AI, SEO, Sil"
+              title="Paylaş ve araçlar — Hikâye, Post, Reels, Kart, AI, Sil"
               className={cn(
                 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
                 showTools
@@ -1312,15 +1143,10 @@ function NewsRow({
           </button>
           {showCards ? <NewsCardPanel newsId={post.id} onClose={() => setShowCards(false)} /> : null}
 
-          <button onClick={() => { setShowAi(v => !v); setShowSeo(false); setExpanded(false) }}
+          <button onClick={() => { setShowAi(v => !v); setExpanded(false) }}
             className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all',
               showAi ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
             <Wand2 className="h-3 w-3" />AI
-          </button>
-          <button onClick={() => { setShowSeo(v => !v); setShowAi(false); setExpanded(false) }}
-            className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
-              showSeo ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
-            <BarChart3 className="h-3 w-3" />SEO
           </button>
           <button
             onClick={() => { setShowDeleteConfirm(v => !v); setClusterData(null) }}
@@ -1339,8 +1165,6 @@ function NewsRow({
 
       {/* AI Toolbar */}
       {showAi && <AiToolbar post={post} onClose={() => setShowAi(false)} />}
-      {/* SEO Preview */}
-      {showSeo && <SeoPreview post={post} />}
 
       {/* ── Sil / Tekrar Haber Onay Paneli ── */}
       {showDeleteConfirm && (
@@ -1614,9 +1438,7 @@ function AdminNewsDesktopPage() {
     filterParam === 'review' ||
     filterParam === 'duplicate' ||
     filterParam === 'draft' ||
-    filterParam === 'removed' ||
-    filterParam === 'featured' ||
-    filterParam === 'local-featured'
+    filterParam === 'removed'
       ? filterParam
       : 'all'
   const [filter, setFilter] = useState<AdminNewsFilter>(initialFilter)
@@ -1661,7 +1483,7 @@ function AdminNewsDesktopPage() {
 
   useEffect(() => {
     const fp = searchParams.get('filter') ?? ''
-    if (fp === 'published' || fp === 'pending' || fp === 'review' || fp === 'duplicate' || fp === 'draft' || fp === 'removed' || fp === 'featured' || fp === 'local-featured') {
+    if (fp === 'published' || fp === 'pending' || fp === 'review' || fp === 'duplicate' || fp === 'draft' || fp === 'removed') {
       setFilter(fp)
     } else if (!fp) {
       setFilter('all')
@@ -1674,8 +1496,6 @@ function AdminNewsDesktopPage() {
   const writtenQRef = useRef(qParam.trim())
   // Yazımımız URL'ye oturana dek eski `q`: bu arada eski URL'den kurulan bir yönlendirme onu geri getirirse yok sayılır.
   const staleQRef = useRef<string | null>(null)
-  const sortParam = searchParams.get('sort')
-  const [sortBy, setSortBy] = useState<AdminNewsSort>(sortParam === 'views' ? 'views' : 'date')
 
   useEffect(() => {
     const q = searchParams.get('q') ?? ''
@@ -1687,8 +1507,6 @@ function AdminNewsDesktopPage() {
       setUrlSearch(q.trim())
       if (q !== search) setSearch(q)
     }
-    const s = searchParams.get('sort')
-    if (s === 'views' || s === 'date') setSortBy(s)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate from URL only when params change
   }, [searchParams])
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1717,8 +1535,7 @@ function AdminNewsDesktopPage() {
     const urlFilter = searchParams.get('filter') ?? ''
     const settled =
       pendingCategoryRef.current === null &&
-      (URL_STATUS_FILTERS.includes(urlFilter) ? urlFilter : 'all') === filter &&
-      (searchParams.get('sort') === 'views' ? 'views' : 'date') === sortBy
+      (URL_STATUS_FILTERS.includes(urlFilter) ? urlFilter : 'all') === filter
     if (!settled) return
     const current = searchParams.toString()
     const next = patchQuery(current, { q: urlSearch, il: cityFilter, gorunum: DESK_VIEW_PARAM[deskView] })
@@ -1730,7 +1547,7 @@ function AdminNewsDesktopPage() {
     } catch {
       // adres çubuğu güncellenemedi; liste yine çalışır
     }
-  }, [urlSearch, cityFilter, deskView, searchParams, filter, sortBy, rawTab])
+  }, [urlSearch, cityFilter, deskView, searchParams, filter, rawTab])
 
   // Pagination — cursor per page stored in a ref (no re-render on update)
   const pageCursorsRef = useRef<(QueryDocumentSnapshot | null)[]>([null])
@@ -1748,11 +1565,9 @@ function AdminNewsDesktopPage() {
   const subcategoryFilterRef = useRef(subcategoryFilter)
   subcategoryFilterRef.current = subcategoryFilter
 
-  const sortByRef = useRef(sortBy)
-  sortByRef.current = sortBy
 
   const pageKeyRef = useRef('')
-  pageKeyRef.current = [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy].join('|')
+  pageKeyRef.current = [filter, categoryFilter, cityFilter, subcategoryFilter].join('|')
   const firstPageRef = useRef(true)
 
   // Generation counter — discard stale in-flight loads when category/filter changes mid-fetch
@@ -1848,14 +1663,10 @@ function AdminNewsDesktopPage() {
               : expandYerelTree || expandSporTree
                 ? undefined
                 : rawCat
-      const sort = sortByRef.current
       const bulkLimit =
         filter === 'duplicate' ||
-        filter === 'featured' ||
-        filter === 'local-featured' ||
         searchTerm.trim() ||
         citySlugFilter ||
-        sort === 'views' ||
         expandYerelTree ||
         expandSporTree ||
         expandGenericTree
@@ -1865,7 +1676,7 @@ function AdminNewsDesktopPage() {
         searchTerm.trim() ||
         (citySlugFilter && page === 0 ? getCityCategoryName(citySlugFilter) : '')
       const [result, tagResults] = await Promise.all([
-        adminNewsService.list(filter, cursor, catFilter, bulkLimit, citySlugFilter, sort),
+        adminNewsService.list(filter, cursor, catFilter, bulkLimit, citySlugFilter),
         tagTerm && filter !== 'duplicate'
           ? adminNewsService.searchByTag(tagTerm)
           : Promise.resolve([]),
@@ -1901,19 +1712,15 @@ function AdminNewsDesktopPage() {
       if (yerelSportSub && subFilter) {
         filtered = filtered.filter((p) => postYerelSportChipId(p) === subFilter)
       }
-      if (sort === 'views') {
-        filtered = [...filtered].sort((a, b) => (b.viewsCount ?? 0) - (a.viewsCount ?? 0))
-      }
       setPosts(filtered)
       setCurrentPage(page)
-      // Bulk (arama / il / görüntülenme / yerel ağaç) tek sayfada toplanır
+      // Bulk (arama / il / yerel ağaç) tek sayfada toplanır
       const effectiveHasMore =
         !searchTerm.trim() &&
         !citySlugFilter &&
         !expandYerelTree &&
         !expandSporTree &&
         !expandGenericTree &&
-        sort !== 'views' &&
         result.hasMore &&
         filtered.length > 0
       setHasNext(effectiveHasMore)
@@ -1950,7 +1757,7 @@ function AdminNewsDesktopPage() {
     }, 0)
     return () => clearTimeout(tid)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy, authLoading])
+  }, [filter, categoryFilter, cityFilter, subcategoryFilter, authLoading])
 
   const handleApprove = async (post: AdminNewsItem) => {
     setActionLoading(post.id)
@@ -2282,174 +2089,6 @@ function AdminNewsDesktopPage() {
     } catch (e) {
       setPosts((prev) => prev.map((p) => (p.id === postId ? prevPost : p)))
       toast.error(e instanceof Error ? e.message : 'İl güncellenemedi')
-      throw e
-    }
-  }, [posts])
-
-  const handleFeaturedChange = useCallback(async (postId: string, featured: boolean) => {
-    const prevPost = posts.find((p) => p.id === postId)
-    if (!prevPost) return
-
-    if (
-      featured &&
-      !isNationalFeaturedEligible({ categoryId: prevPost.categoryId, citySlug: prevPost.citySlug })
-    ) {
-      toast.error('Bu kategori ana sayfa öne çıkanına girmez. Yerelde öne çıkan kullanın.')
-      return
-    }
-
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              featured,
-              isEditorPick: featured,
-              ...(featured && p.status !== 'archived' && p.status !== 'banned'
-                ? { status: 'published' as const }
-                : {}),
-            }
-          : p
-      )
-    )
-
-    try {
-      const token = (await auth.currentUser?.getIdToken()) ?? ''
-      const res = await fetch(`/api/admin/news/${postId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ featured }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string }
-        throw new Error(err.error ?? 'Öne çıkan güncellenemedi')
-      }
-      const moved = publishedRowPatch(await res.json().catch(() => null))
-      if (moved.id) setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...moved } : p)))
-      toast.success(
-        featured
-          ? prevPost.status !== 'published'
-            ? 'Ana sayfada öne çıkan yapıldı · durum Yayında'
-            : 'Ana sayfada öne çıkan yapıldı'
-          : 'Ana sayfa öne çıkanı kaldırıldı'
-      )
-    } catch (e) {
-      setPosts((prev) => prev.map((p) => (p.id === postId ? prevPost : p)))
-      toast.error(e instanceof Error ? e.message : 'Öne çıkan güncellenemedi')
-      throw e
-    }
-  }, [posts])
-
-  const handleLocalFeaturedChange = useCallback(async (postId: string, localFeatured: boolean) => {
-    const prevPost = posts.find((p) => p.id === postId)
-    if (!prevPost) return
-
-    if (localFeatured && !String(prevPost.citySlug ?? '').trim()) {
-      toast.error('Yerelde öne çıkan için önce il seçin')
-      return
-    }
-
-    const clearLegacyCityPin =
-      !localFeatured &&
-      prevPost.featured === true &&
-      isAdminLocalFeatured({
-        categoryId: prevPost.categoryId,
-        citySlug: prevPost.citySlug,
-        featured: true,
-        localFeatured: false,
-      }) &&
-      !isNationalFeaturedEligible({
-        categoryId: prevPost.categoryId,
-        citySlug: prevPost.citySlug,
-      })
-
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              localFeatured,
-              ...(clearLegacyCityPin ? { featured: false, isEditorPick: false } : {}),
-              ...(localFeatured && p.status !== 'archived' && p.status !== 'banned'
-                ? { status: 'published' as const }
-                : {}),
-            }
-          : p
-      )
-    )
-
-    try {
-      const token = (await auth.currentUser?.getIdToken()) ?? ''
-      const res = await fetch(`/api/admin/news/${postId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          localFeatured,
-          ...(clearLegacyCityPin ? { featured: false } : {}),
-        }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string }
-        throw new Error(err.error ?? 'Yerelde öne çıkan güncellenemedi')
-      }
-      const moved = publishedRowPatch(await res.json().catch(() => null))
-      if (moved.id) setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...moved } : p)))
-      toast.success(
-        localFeatured
-          ? prevPost.status !== 'published'
-            ? 'Yerelde öne çıkan yapıldı · durum Yayında'
-            : 'Yerelde öne çıkan yapıldı'
-          : 'Yerelde öne çıkan kaldırıldı'
-      )
-    } catch (e) {
-      setPosts((prev) => prev.map((p) => (p.id === postId ? prevPost : p)))
-      toast.error(e instanceof Error ? e.message : 'Yerelde öne çıkan güncellenemedi')
-      throw e
-    }
-  }, [posts])
-
-  const handleBreakingChange = useCallback(async (postId: string, isBreaking: boolean) => {
-    const prevPost = posts.find((p) => p.id === postId)
-    if (!prevPost) return
-
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? { ...p, isBreaking }
-          : p
-      )
-    )
-
-    try {
-      const token = (await auth.currentUser?.getIdToken()) ?? ''
-      const res = await fetch(`/api/admin/news/${postId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isBreaking }),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string }
-        throw new Error(err.error ?? 'Son dakika güncellenemedi')
-      }
-      toast.success(
-        isBreaking
-          ? prevPost.status === 'published'
-            ? 'Son dakika yapıldı · ana sayfa + son dakika sayfası'
-            : 'Son dakika işaretlendi · Yayında olunca görünür'
-          : 'Son dakika kaldırıldı'
-      )
-    } catch (e) {
-      setPosts((prev) => prev.map((p) => (p.id === postId ? prevPost : p)))
-      toast.error(e instanceof Error ? e.message : 'Son dakika güncellenemedi')
       throw e
     }
   }, [posts])
@@ -2905,39 +2544,6 @@ function AdminNewsDesktopPage() {
               groups={CATEGORY_FILTER_GROUPS}
               hasChildren={hasSubcategories}
             />
-            <label className="sr-only" htmlFor="admin-news-sort">Sıralama</label>
-            <div className="relative">
-              <ArrowDownWideNarrow className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-              <select
-                id="admin-news-sort"
-                value={sortBy}
-                onChange={(e) => {
-                  const next = e.target.value as AdminNewsSort
-                  setSortBy(next)
-                  const params = new URLSearchParams(searchParams.toString())
-                  if (next === 'views') params.set('sort', 'views')
-                  else params.delete('sort')
-                  const qs = params.toString()
-                  router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
-                }}
-                className={cn(ADMIN_FIELD, 'appearance-none pl-8 pr-8 font-medium')}
-                title="Sıralama"
-              >
-                <option value="date">En yeni</option>
-                <option value="views">En çok görüntülenen</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-            </div>
-            {sortBy === 'views' && (
-              <a
-                href={ROUTES.ADMIN.MOST_READ}
-                className="hidden h-9 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-xs font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))] sm:inline-flex"
-                title="Kategori kırılımlı okunurluk panosu"
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                Pano
-              </a>
-            )}
             <div className="relative w-56">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
               <input ref={searchInputRef} type="text" value={search} onChange={e => {
@@ -3235,9 +2841,6 @@ function AdminNewsDesktopPage() {
                 onEdit={handleEdit}
                 onCategoryChange={handleCategoryChange}
                 onCityChange={handleCityChange}
-                onFeaturedChange={handleFeaturedChange}
-                onLocalFeaturedChange={handleLocalFeaturedChange}
-                onBreakingChange={handleBreakingChange}
                 onImagesSaved={handleSaved}
                 actionLoading={actionLoading}
                 same={sameStory[post.id]}
@@ -3261,7 +2864,7 @@ function AdminNewsDesktopPage() {
           )}
         </div>
 
-        {!search.trim() && !cityFilter && sortBy !== 'views' && filtered.length > 0 && (hasNext || knownPages > 1 || currentPage > 0) && (
+        {!search.trim() && !cityFilter && filtered.length > 0 && (hasNext || knownPages > 1 || currentPage > 0) && (
           <PaginationBar
             currentPage={currentPage}
             knownPages={knownPages}

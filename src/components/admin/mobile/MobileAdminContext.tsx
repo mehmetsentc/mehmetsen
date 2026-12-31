@@ -36,7 +36,7 @@ function usePendingBadge(setPendingBadge: (n: number) => void) {
       }
     }
     void tick()
-    const id = window.setInterval(() => void tick(), 120_000)
+    const id = window.setInterval(() => { if (!document.hidden) void tick() }, 120_000)
     return () => {
       alive = false
       window.clearInterval(id)

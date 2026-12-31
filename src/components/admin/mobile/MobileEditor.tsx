@@ -261,7 +261,7 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
 
   const titleLen = d.title.trim().length
   const titleHint =
-    titleLen === 0 ? null : titleLen > TITLE_MAX ? 'Google’da kesilebilir — 70 karakterin altında tutun' : titleLen < 25 ? 'Biraz kısa — haberi tam anlatıyor mu?' : null
+    titleLen === 0 ? null : titleLen > TITLE_MAX ? 'Uzun — görselde sığmayabilir, 70 karakterin altında tutun' : titleLen < 25 ? 'Biraz kısa — haberi tam anlatıyor mu?' : null
   const canNext = step === 0 ? titleLen > 0 : true
   const fullHref = mode === 'edit' && post ? `/admin/news/${post.id}/edit?full=1` : `/admin/news/create?full=1`
 
@@ -492,22 +492,6 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3">
-              <span>
-                <span className="block text-sm font-semibold text-[rgb(var(--color-text))]">Son dakika</span>
-                <span className="text-[11px] text-[rgb(var(--color-muted))]">Son dakika bandında gösterilir</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={d.isBreaking}
-                onClick={() => set('isBreaking', !d.isBreaking)}
-                className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', d.isBreaking ? 'bg-[rgb(var(--color-brand))]' : 'bg-[rgb(var(--color-border))]')}
-              >
-                <span className={cn('absolute top-0.5 h-6 w-6 rounded-full bg-white transition-transform', d.isBreaking ? 'translate-x-5' : 'translate-x-0.5')} />
-              </button>
-            </div>
-
             <div>
               <p className="mb-2 text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">Önizleme</p>
               <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
@@ -605,7 +589,7 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
         onClose={() => setCatOpen(false)}
         categoryId={d.categoryId}
         onSelect={(id) => {
-          setD((cur) => ({ ...cur, categoryId: id, isBreaking: id === 'son-dakika' ? true : cur.isBreaking }))
+          setD((cur) => ({ ...cur, categoryId: id, isBreaking: id === 'son-dakika' }))
           setCatOpen(false)
         }}
       />

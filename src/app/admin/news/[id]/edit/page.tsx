@@ -7,7 +7,6 @@ import { getCategoryLabel } from '@/lib/newsMapper'
 import { Clapperboard, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
-import { ArticleInsightsPanel } from '@/components/admin/ArticleInsightsPanel'
 import { adminNewsService } from '@/services/adminNewsService'
 import type { Post } from '@/types/post'
 import { MobileEditor } from '@/components/admin/mobile/MobileEditor'
@@ -74,7 +73,6 @@ function AdminNewsEditInner() {
 
   return (
     <div className="p-0 md:p-6 lg:p-8">
-      <ArticleInsightsPanel articleId={post.id} />
       {post.status === 'published' ? (
         <div className="mb-3 flex justify-end px-4 md:px-0">
           <button

@@ -120,9 +120,9 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
             {c.style === ORIGINAL_OVERLAY_ID ? <p className="st-meta">{ORIGINAL_HINT}</p> : <div><span className="st-label">Videoda müzik</span><Segmented label="Videoda müzik" options={[{ id: 'on', label: 'Müzikli' }, { id: 'off', label: 'Müziksiz' }]} value={c.music} onChange={c.setMusic} className={full} /></div>}
             <div>
               <span className="st-label">İmza</span>
-              <Segmented<Sig['mode']> label="İmza" options={[{ id: 'nahaber', label: 'NaHaber' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={c.sig.mode} onChange={(mode) => c.setSig({ ...c.sig, mode })} className={full} />
+              <Segmented<Sig['mode']> label="İmza" options={[{ id: 'nahaber', label: 'Hesabın adı' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={c.sig.mode} onChange={(mode) => c.setSig({ ...c.sig, mode })} className={full} />
               {c.sig.mode === 'custom' ? <div className="mt-2 grid grid-cols-2 gap-2"><input aria-label="İmza adı" value={c.sig.name} maxLength={40} onChange={(e) => c.setSig({ ...c.sig, name: e.target.value })} placeholder="Ad" className="st-input" /><input aria-label="İmza hesabı" value={c.sig.handle} maxLength={31} onChange={(e) => c.setSig({ ...c.sig, handle: e.target.value })} placeholder="@kullanici" className="st-input" /></div> : null}
-              {c.sig.mode !== 'nahaber' ? <p className="st-meta mt-1.5">Bu imzayla ayrı video üretilir; NaHaber logosu ve bağlantısı olmaz.</p> : null}
+              {c.sig.mode !== 'nahaber' ? <p className="st-meta mt-1.5">Bu imzayla ayrı video üretilir; hesabın adı yazılmaz.</p> : null}
             </div>
           </>
         ) : null}

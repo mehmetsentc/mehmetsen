@@ -101,7 +101,7 @@ export async function POST(request: Request, { params }: Ctx) {
         publish: (t) => {
           if (acc.platform === 'youtube') {
             const title = (clip.title || p.title).slice(0, 95)
-            return publishYouTubeShort({ newsId: key, videoUrl: input.videoUrl, title, description: `${caption}\n\n#Shorts`, tags: ['NaHaber', 'haber'] }, t as YouTubePublishTarget)
+            return publishYouTubeShort({ newsId: key, videoUrl: input.videoUrl, title, description: `${caption}\n\n#Shorts`, tags: ['haber'] }, t as YouTubePublishTarget)
           }
           if (acc.platform === 'threads') return publishThreadsVideo(input, t as ThreadsPublishTarget)
           if (format === 'video_story') {

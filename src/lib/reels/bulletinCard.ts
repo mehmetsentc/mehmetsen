@@ -9,6 +9,7 @@ import 'server-only'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { wrapLines } from './timeline'
 import {
+  houseText,
   FONT_MD, FONT_XB, NAVY, RED, STYLE_ACCENT, WHITE,
   brandBackground, drawCover, ensureFonts, loadBrand, roundRectPath, slantPath, wordmark, wordmarkWidth,
   type Brand, type ReelStyle,
@@ -35,6 +36,7 @@ const GEO: Record<BulletinFormat, Geo> = {
 }
 
 export function logoPill(ctx: SKRSContext2D, brand: Brand, x: number, y: number): void {
+  if (brand.sig) return
   const size = 72
   const ws = 44
   const w = size + 16 + wordmarkWidth(ctx, ws) + 30
@@ -171,7 +173,7 @@ export async function renderBulletinCard(input: BulletinCardInput, format: Bulle
   ctx.textBaseline = 'middle'
   ctx.fillText('HABER', g.x + 62, footY + footH / 2 + 1)
   ctx.font = `30px ${FONT_MD}`
-  const right = `nahaber.com${input.dateLabel ? `  •  ${input.dateLabel}` : ''}`
+  const right = [houseText('nahaber.com'), input.dateLabel].filter(Boolean).join('  •  ')
   ctx.fillText(right, g.W - g.right - ctx.measureText(right).width, footY + footH / 2 + 1)
   return canvas.encode('jpeg', 90)
 }

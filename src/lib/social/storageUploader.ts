@@ -58,7 +58,9 @@ async function urlLooksLikePublicImage(url: string): Promise<boolean> {
 export async function uploadSocialImage(
   buffer: Buffer,
   newsId: string,
-  filenameHint?: string
+  filenameHint?: string,
+  /** depoda dosyaya yazılacak ek bilgi (hesap filigranı yeri) */
+  extraMeta: Record<string, string> = {},
 ): Promise<string | null> {
   // Test (preview) ortamı: medya kovası hazır değilse hiçbir yükleme yapılmaz.
   const mediaProblem = testModeMediaProblem()
@@ -84,6 +86,7 @@ export async function uploadSocialImage(
         cacheControl: 'public, max-age=31536000',
         metadata: {
           firebaseStorageDownloadTokens: downloadToken,
+          ...extraMeta,
         },
       },
       resumable: false,

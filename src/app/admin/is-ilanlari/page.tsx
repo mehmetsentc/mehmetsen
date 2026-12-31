@@ -29,7 +29,7 @@ export default function AdminJobListingsPage() {
       ) : (
         <>
           <p className="text-sm text-[rgb(var(--color-muted))]">
-            {items.length} ilan gösteriliyor{data.totalActive && data.totalActive > all.length ? ` · kayıtlı ${data.totalActive} ilanın ${all.length} tanesi yüklendi` : ''}
+            {items.length} açık ilan gösteriliyor · süresi geçen ilanlar listelenmez
           </p>
           {items.length === 0 ? <AdminOsEmptyState icon={Briefcase} title="Eşleşen ilan yok" description="Aramayı ya da ilçeyi değiştirin." /> : (
             <ul className="grid gap-3 lg:grid-cols-2">

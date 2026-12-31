@@ -23,6 +23,8 @@ import { clipSeconds, OUT_H, OUT_W, type ClipOptions, type MsRange } from './med
 import { clipEditArgs, frameSize } from './clipEdit'
 import { composeOutroStill } from '@/lib/story/storyOverlay'
 import { FRAMES } from '@/lib/story/storyProject'
+import { accountMarkMeta } from '@/lib/social/accountMarkRules'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 const DOWNLOAD_TIMEOUT_MS = 120_000
@@ -129,7 +131,7 @@ export async function renderOverlayPng(o: { title: string; sourceLabel: string |
   const canvas = createCanvas(OUT_W, OUT_H)
   const ctx = canvas.getContext('2d')
 
-  if (o.options.showLogo) {
+  if (o.options.showLogo && !isPublicSiteClosed()) {
     try {
       const tile = await loadImage(await fs.readFile(path.join(root, 'src/lib/reels/assets/brand/logo-tile.png')))
       const h = 96
@@ -235,7 +237,7 @@ export async function renderClip(input: ClipRenderInput): Promise<ClipRenderOutp
     // Cover: a frame one second in (or the middle of a very short clip).
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, seconds / 2).toFixed(2), '-i', outPath, '-frames:v', '1', '-q:v', '3', jpgPath], 60_000).catch(() => undefined)
 
-    await bucket.file(mp4Name).save(await fs.readFile(outPath), { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400' } })
+    await bucket.file(mp4Name).save(await fs.readFile(outPath), { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', metadata: accountMarkMeta('dikey', seconds) } })
     await bucket.file(mp4Name).makePublic()
     let coverUrl: string | null = null
     try {

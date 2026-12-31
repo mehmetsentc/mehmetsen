@@ -21,6 +21,8 @@ import { DIGEST_TRANSITIONS, renderDigest, type DigestItem, type DigestTransitio
 import type { VideoSignature } from './reelTheme'
 import { readSameVoice, synthesizeReelVoiceEx } from './voice'
 import { getReelVoiceSettings } from './voiceSettings'
+import { accountMarkMeta } from '@/lib/social/accountMarkRules'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 const BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
@@ -62,9 +64,9 @@ export type DigestRecord = {
 
 export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null): string {
   const list = [`${title} · ${dateLabel}`, headlines.map((h, i) => `${i + 1}. ${h}`).join('\n')]
-  if (!sig || sig.mode === 'nahaber') return [...list, ...(isPublicSiteClosed() ? [] : ['Haberlerin tamamı: https://www.nahaber.com']), '#haber #NaHaber #gündem'].join('\n\n')
-  const by = sig.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
-  return [...list, by, '#haber #gündem'].filter(Boolean).join('\n\n')
+  if (!isPublicSiteClosed() && (!sig || sig.mode === 'nahaber')) return [...list, 'Haberlerin tamamı: https://www.nahaber.com', '#haber #NaHaber #gündem'].join('\n\n')
+  const by = sig?.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
+  return [...list, by, isPublicSiteClosed() ? DEFAULT_SHARE_TAGS.join(' ') : '#haber #gündem'].filter(Boolean).join('\n\n')
 }
 
 /** İstekten gelen imza (bilinmeyen değer → NaHaber). */
@@ -156,7 +158,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
     })
     const id = createHash('sha1').update(`${ids.join(',')}|${Date.now()}`).digest('hex').slice(0, 20)
     const file = getAdminStorage().bucket(BUCKET).file(`videos/reels/digest_${id}.mp4`)
-    await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400' } })
+    await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', ...(sig.mode === 'nahaber' ? { metadata: accountMarkMeta('dikey', r.seconds) } : {}) } })
     await file.makePublic()
     const lead = items.find((x) => x.media.kind === 'image')?.media
     const coverUrl = await saveDigestCover(id, { headline: title, category: dateLabel, image: lead?.kind === 'image' ? lead.data : null, variant: digestCoverVariant(o.cover), signature: sig })

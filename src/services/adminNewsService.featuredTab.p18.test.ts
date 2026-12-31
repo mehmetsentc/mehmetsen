@@ -16,7 +16,8 @@ describe('CMS Genelde öne çıkan tab', () => {
     expect(service).toContain('featuredAtMs')
 
     const page = read('src/app/admin/news/page.tsx')
-    expect(page).toContain("filter === 'featured'")
-    expect(page).toContain("filter === 'local-featured'")
+    // 31 Ara 2026: gazete kapalı; haber listesinde öne çıkarma, son dakika ve siteye gitme yok
+    for (const gone of ['local-featured', 'onFeaturedChange', 'onBreakingChange', 'NEWS_DETAIL', 'viewsCount', 'Google Önizlemesi']) expect(page, gone).not.toContain(gone)
+    for (const kept of ['<InlineCategoryChanger', '<InlineCityChanger', '<ShareBadge', '<AiToolbar']) expect(page).toContain(kept)
   })
 })

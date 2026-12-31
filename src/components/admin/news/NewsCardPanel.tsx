@@ -177,7 +177,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-12 font-bold">İmza</span>
-              {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([m, l]) => (
+              {([['nahaber', 'Hesabın adı'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([m, l]) => (
                 <button key={m} type="button" onClick={() => { setSig((s) => ({ ...s, mode: m })); setOut(null) }} className={cn('rounded-md border px-2 py-0.5 font-bold', sig.mode === m ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
                   {l}
                 </button>

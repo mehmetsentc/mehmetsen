@@ -15,6 +15,7 @@ import {
 import { uploadSocialImage } from './storageUploader'
 import { createStoryCardSharp, createPostCardSharp } from './imageOverlay'
 import { safeErrorText, sanitizeFreeText } from './safeLog'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /** Instagram carousel üst limiti */
 export const IG_CAROUSEL_MAX = 10
@@ -214,6 +215,9 @@ export async function materializeBrandedOgForPublish(
   } catch (err) {
     console.warn(`[carouselImages] nahaber card skipped — ${newsId}:`, safeErrorText(err))
   }
+
+  // Eski kartlar sabit logo taşır; gazete kapalıyken onlara düşülmez, paylaşım açık bir hatayla durur.
+  if (isPublicSiteClosed()) return ''
 
   let sawDefinitiveOgFailure = false
   const candidates = ogFetchCandidates(brandedOgUrl)

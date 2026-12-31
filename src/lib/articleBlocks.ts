@@ -347,3 +347,25 @@ export function textToArticleBlocks(text: string): ArticleBlock[] {
   flushParagraph()
   return blocks
 }
+
+/**
+ * Düz metin düzenlemesini gövde bölümlerine işler: satırı değişmeyen ara başlık başlık kalır,
+ * görsel / video / galeri bölümleri korunur (sona alınır), diğer satırlar paragraf olur.
+ */
+export function applyTextToArticleBlocks(text: string, blocks: ArticleBlock[]): ArticleBlock[] {
+  const headings = new Map(blocks.flatMap((b) => (b.type === 'heading' ? [[b.text.trim(), b] as const] : [])))
+  const media = blocks.filter((b) => b.type === 'image' || b.type === 'video' || b.type === 'gallery')
+  // video altyazısı düz metne de girer; paragraf olarak çoğalmasın
+  const captions = new Set(media.flatMap((b) => (b.type === 'video' && b.caption ? [b.caption.trim()] : [])))
+  const lines = text.split(/\n\s*\n/).map((line) => line.trim()).filter((line) => line && !captions.has(line))
+  return [
+    ...lines.map((line, i): ArticleBlock => {
+      const known = headings.get(line)
+      if (known) return known
+      const id = `metin-${i + 1}`
+      const md = /^(#{2,4})[ \t]+(\S.*)$/.exec(line)
+      return md ? { id, type: 'heading', level: md[1]!.length as 2 | 3 | 4, text: md[2]!.trim() } : { id, type: 'paragraph', text: line }
+    }),
+    ...media,
+  ]
+}

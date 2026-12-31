@@ -142,17 +142,21 @@ export function isDuplicateNewsData(data: NewsDocument | Record<string, unknown>
   return data.isDuplicate === true || data.categoryId === 'tekrarlayan'
 }
 
-const VISIBLE_COUNT_CAP = 400
-
-/** Count docs matching `base` after dropping duplicate/tekrar stubs (same rule as the list). */
+/**
+ * Listede görünen (tekrar olmayan) kayıt sayısı. Belge indirilmez: eskiden 2 dakikada bir 800'e kadar haber
+ * tam metniyle okunuyordu ve Firebase okumalarının çoğu buradan geliyordu (31 Ara 2026).
+ * Yalnız eşitlik süzgeci kullanılır; ek dizin gerekmez.
+ */
 async function countVisibleDocs(colName: string, base: QueryConstraint[]): Promise<number> {
   // UI-OS-1: sayım okunamadıysa 0 değil hata — arayüz «0 onay bekleyen» yerine «–» gösterir
-  const countSnap = await getCountFromServer(query(collection(db, colName), ...base))
-  const raw = countSnap.data().count ?? 0
+  const count = async (...extra: QueryConstraint[]) =>
+    (await getCountFromServer(query(collection(db, colName), ...base, ...extra))).data().count ?? 0
+  const raw = await count()
   if (raw <= 0) return 0
-  const take = Math.min(raw, VISIBLE_COUNT_CAP)
-  const snap = await getDocs(query(collection(db, colName), ...base, limit(take)))
-  return snap.docs.filter((d) => !isDuplicateNewsData(d.data() as NewsDocument)).length
+  const flagged = where('isDuplicate', '==', true)
+  const repeated = where('categoryId', '==', 'tekrarlayan')
+  const [a, b, both] = await Promise.all([count(flagged), count(repeated), count(flagged, repeated)])
+  return Math.max(0, raw - (a + b - both))
 }
 
 /**

@@ -9,6 +9,7 @@ import 'server-only'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import {
+  houseText,
   FONT_ANTON, FONT_BLACK, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_SERIF, FONT_XB, NAVY, RED, WHITE,
   drawCover, ensureFonts, loadBrand, roundRectPath, slantPath, wordmark, wordmarkWidth, type Brand,
 } from './reelTheme'
@@ -114,6 +115,7 @@ function shade(ctx: SKRSContext2D, y0: number, y1: number, a0: number, a1: numbe
 /** Logo (karo + NaHaber) — açık zeminde koyu yazı için dark=true. */
 function logo(d: D, x: number, y: number, size = 64, dark = false): void {
   const { ctx } = d
+  if (d.brand.sig) return
   ctx.drawImage(d.brand.tile, x, y, size, size)
   const ws = Math.round(size * 0.62)
   if (!dark) { wordmark(ctx, x + size + 16, y + (size - ws) / 2 - 2, ws); return }
@@ -130,7 +132,7 @@ function site(ctx: SKRSContext2D, x: number, y: number, color = 'rgba(255,255,25
   ctx.font = `28px ${FONT_MD}`
   ctx.fillStyle = color
   ctx.textBaseline = 'top'
-  ctx.fillText('nahaber.com', x, y)
+  ctx.fillText(houseText('nahaber.com'), x, y)
 }
 
 function pin(ctx: SKRSContext2D, x: number, y: number, r: number, color: string): void {

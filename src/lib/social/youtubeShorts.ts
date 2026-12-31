@@ -34,6 +34,7 @@ import { INVALID_TARGET_ERROR } from './accounts/targetGuards'
 import { YOUTUBE_UPLOAD_URL } from './graphConfig'
 import { googleErrorReason } from './accounts/connect/googleOAuth'
 import { safeErrorText, socialLog } from './safeLog'
+import { withAccountMark } from './accountWatermark'
 
 export type YouTubePrivacy = 'public' | 'unlisted' | 'private'
 
@@ -156,7 +157,10 @@ function videoId(body: Record<string, unknown>): string {
   return /^[0-9A-Za-z_-]{6,20}$/.test(id) ? id : ''
 }
 
-export async function publishYouTubeShort(
+export const publishYouTubeShort = (input: YouTubeShortInput, target: YouTubePublishTarget, deps: { fetch?: FetchFn; privacy?: YouTubePrivacy } = {}): Promise<SocialPublishResult> =>
+  withAccountMark(input, { accountId: target?.accountId, platform: 'youtube' }, (i) => publishYouTubeShortMarked(i, target, deps))
+
+async function publishYouTubeShortMarked(
   input: YouTubeShortInput,
   target: YouTubePublishTarget,
   deps: { fetch?: FetchFn; privacy?: YouTubePrivacy } = {},

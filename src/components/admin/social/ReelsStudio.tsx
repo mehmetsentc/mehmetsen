@@ -1624,9 +1624,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       ))}
                     </div>
                   </Section>
-                  <Section title="İmza" hint={dSig.mode === 'nahaber' ? 'NaHaber logosu ve nahaber.com' : dSig.mode === 'none' ? 'logo ve adres yok' : 'sizin adınız'}>
+                  <Section title="İmza" hint={dSig.mode === 'nahaber' ? 'paylaşan hesabın adı kendiliğinden yazılır' : dSig.mode === 'none' ? 'filigran yok' : 'sizin adınız'}>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([k, l]) => (
+                      {([['nahaber', 'Hesabın adı'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([k, l]) => (
                         <button key={k} type="button" onClick={() => { setDSig((c) => ({ ...c, mode: k })); setDigest(null) }} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dSig.mode === k ? 'border-red-600 bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
                           {l}
                         </button>

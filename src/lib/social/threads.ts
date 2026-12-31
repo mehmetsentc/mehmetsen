@@ -18,7 +18,7 @@
  */
 import { neutralizeSocialText } from './sensitiveNews'
 import type { SocialPublishPayload, SocialPublishResult } from './types'
-import { clampAtWordBoundary, clampCompleteHeadline, clampCompleteSentences } from './feedCaption'
+import { clampAtWordBoundary, clampCompleteHeadline, clampCompleteSentences, isIncompleteCaption } from './feedCaption'
 import { rewriteForPlatform } from '@/services/metaAiRewriteService'
 import { THREADS_GRAPH_BASE } from './graphConfig'
 import type { ThreadsPublishTarget } from './accounts/targetTypes'
@@ -26,6 +26,8 @@ import { INVALID_TARGET_ERROR, isUsableThreadsTarget } from './accounts/targetGu
 import { errorLogFields, safeErrorText, socialLog } from './safeLog'
 import { withLegacyPublishLock, type LegacyPublishOptions, type LockedPublishResult } from './accounts/legacyLock'
 import { singleImageGuard } from './imagePolicy'
+import { withAccountMark } from './accountWatermark'
+import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 const THREADS_API_BASE = THREADS_GRAPH_BASE
 /** Meta Threads API: post text max 500 characters (emojis = UTF-8 bytes). */
@@ -53,7 +55,7 @@ export function buildThreadsCaption(payload: SocialPublishPayload): string {
   const title = (payload.title ?? '').replace(/\s+/g, ' ').trim()
   const body  = (payload.description ?? '').replace(/\s+/g, ' ').trim()
   const url   = payload.articleUrl?.trim() ?? ''
-  const tags  = (payload.hashtags?.length ? payload.hashtags : ['#NaHaber', '#Çanakkale', '#SonDakika'])
+  const tags  = (payload.hashtags?.length ? payload.hashtags : DEFAULT_SHARE_TAGS)
     .map(t => (String(t).trim().startsWith('#') ? String(t).trim() : `#${String(t).trim()}`))
     .join(' ')
 
@@ -71,7 +73,15 @@ export function buildThreadsCaption(payload: SocialPublishPayload): string {
   let caption = assemble(title, body, true)
   if (caption.length <= THREADS_CAPTION_LIMIT) return caption
 
-  // 2. Hashtag'siz — CTA + URL korunsun
+  // 2. Bağlantısız metin: açıklama tam cümlede kısalır, 5 etiket korunur
+  const room = THREADS_CAPTION_LIMIT - assemble(title, '', true).length - 2
+  if (!url && body && room >= 60) {
+    const cut = clampCompleteSentences(body, room, room)
+    if (cut && !isIncompleteCaption(cut)) caption = assemble(title, cut, true)
+    if (caption.length <= THREADS_CAPTION_LIMIT) return caption
+  }
+
+  // 3. Hashtag'siz — CTA + URL korunsun
   caption = assemble(title, body, false)
   if (caption.length <= THREADS_CAPTION_LIMIT) return caption
 
@@ -340,9 +350,9 @@ async function publishToThreadsUnlocked(
       })
   if (ai.enabled) {
     const tags =
-      ai.hashtags.length > 0
-        ? ai.hashtags
-        : payload.hashtags
+      (payload.hashtags?.length ?? 0) >= 5 || ai.hashtags.length === 0
+        ? payload.hashtags
+        : ai.hashtags
     captionPayload = { ...payload, description: ai.caption, hashtags: tags }
   }
 
@@ -394,9 +404,9 @@ export async function publishToThreads(
   // sessizce ilk görsele düşürülmez (bkz. imagePolicy.ts).
   const imageBlock = singleImageGuard(payload, 'threads')
   if (imageBlock) return imageBlock
-  if (target !== undefined) return publishToThreadsUnlocked(payload, target)
+  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'threads' }, (p) => publishToThreadsUnlocked(p, target))
   return withLegacyPublishLock(
     { platform: 'threads', format: 'post', newsId: payload.newsId, options: legacy },
-    () => publishToThreadsUnlocked(payload),
+    () => withAccountMark(payload, { platform: 'threads' }, (p) => publishToThreadsUnlocked(p)),
   )
 }
