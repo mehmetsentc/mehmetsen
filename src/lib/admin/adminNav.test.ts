@@ -10,10 +10,10 @@ const only = (...perms: CmsPermission[]) => ({ can: (p: CmsPermission) => perms.
 const at = (path: string, search = '', flags = ALL) => adminLocation(path, search, flags, admin)
 
 describe('adminNav: tek menü tanımı', () => {
-  it('sol menü tam 8 çalışma alanıdır ve her alanın giriş adresi kendi alanındadır', () => {
+  it('sol menü tam 9 çalışma alanıdır ve her alanın giriş adresi kendi alanındadır', () => {
     const tree = adminNavTree(ALL, admin)
     expect(tree.map((e) => e.workspace.id)).toEqual(WORKSPACES.map((w) => w.id))
-    expect(tree).toHaveLength(8)
+    expect(tree).toHaveLength(9)
     for (const e of tree) expect(workspaceForPath(e.href.split('?')[0])?.id).toBe(e.workspace.id)
   })
 

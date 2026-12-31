@@ -71,7 +71,7 @@ export function MobileMenu() {
         </div>
       </section>
 
-      {/* ADMIN-SHELL: masaüstündeki 7 çalışma alanının aynısı; alt bölümler tek seviyede açılır (aynı menü tanımı). */}
+      {/* ADMIN-SHELL: masaüstündeki çalışma alanlarının aynısı; alt bölümler tek seviyede açılır (aynı menü tanımı). */}
       <section className="mb-5">
         <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Çalışma alanları</h2>
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">

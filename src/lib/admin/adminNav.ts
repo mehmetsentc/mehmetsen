@@ -51,6 +51,7 @@ export const WORKSPACE_SHORT: Record<WorkspaceId, string> = {
   haber: 'Haber Masası',
   medya: 'Medya Stüdyosu',
   sosyal: 'Sosyal Medya',
+  rehber: 'Şehir Rehberi',
   kaynak: 'AI Yönetimi',
   organizasyon: 'Yayıncı ve İl Ağı',
   sistem: 'Sistem',
@@ -72,7 +73,6 @@ const HABER: AdminNavTab[] = [
   { id: 'onay', href: '/admin/approvals', label: 'Onay Bekleyenler', anyOf: ['news:read'], matches: ['/admin/news?filter=pending'], countKey: 'pending' },
   { id: 'taslak', href: '/admin/news?filter=draft', label: 'Taslaklar', anyOf: ['news:read'], countKey: 'draft' },
   { id: 'plan', href: '/admin/planlananlar', label: 'Planlananlar', anyOf: ['news:read'] },
-  { id: 'etkinlik', href: '/admin/events', label: 'Etkinlikler', anyOf: ['news:read'] },
   { id: 'arsiv', href: '/admin/archive', label: 'Arşiv', anyOf: ['news:read'] },
   { id: 'mail', href: '/admin/inbox', label: 'Mail Kutusu', anyOf: ['news:read'], countKey: 'inbox' },
   { id: 'okur', href: '/admin/submissions', label: 'Okur Haberleri', anyOf: ['news:read'] },
@@ -80,8 +80,15 @@ const HABER: AdminNavTab[] = [
   { id: 'hizli', href: '/admin/quick', label: 'Hızlı Haber', anyOf: ['news:create'], more: true },
   { id: 'yazarlar', href: '/admin/authors', label: 'Yazarlar', anyOf: ['authors:read'], more: true },
   { id: 'editorler', href: '/admin/editors', label: 'Editörler', anyOf: ['editors:read'], more: true },
-  { id: 'is-kariyer', href: '/admin/job-classifieds', label: 'İş Kariyer', anyOf: ['news:publish'], more: true },
   { id: 'bulten', href: '/admin/newsletter', label: 'E-posta Bülteni', anyOf: ['users:read'], more: true },
+]
+
+/** Veriyi zamanlı görevler toplar; bu ekranlar içerik üretimi için gösterir. İş Kariyer: kullanıcıların girdiği ilanlar. */
+const REHBER: AdminNavTab[] = [
+  { id: 'etkinlik', href: '/admin/events', label: 'Etkinlikler', anyOf: ['news:read'] },
+  { id: 'eczane', href: '/admin/eczaneler', label: 'Eczaneler', anyOf: ['news:read'] },
+  { id: 'is-ilani', href: '/admin/is-ilanlari', label: 'İş İlanları', anyOf: ['news:read'] },
+  { id: 'is-kariyer', href: '/admin/job-classifieds', label: 'İş Kariyer', anyOf: ['news:publish'], more: true },
 ]
 
 /** Stüdyo kabuğu kapalıyken Medya Stüdyosu'nun bugünkü sekmeleri (eski «Medya Merkezi» satırı). */
@@ -206,6 +213,8 @@ function rawTabs(id: WorkspaceId, flags: AdminNavFlags, access: AdminNavAccess):
       return flags.studioShell ? mediaStudioTabs() : mediaLegacy(flags)
     case 'sosyal':
       return flags.socialV3 ? sosyalV3() : sosyalLegacy(flags, access)
+    case 'rehber':
+      return REHBER
     case 'kaynak':
       return KAYNAK
     case 'organizasyon':

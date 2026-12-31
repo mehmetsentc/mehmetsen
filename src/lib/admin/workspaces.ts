@@ -1,14 +1,14 @@
 /**
  * UI-OS-1 — NaHaber Newsroom OS çalışma alanları (tek kaynak).
  *
- * Yönetim panelindeki sayfalar 8 çalışma alanında toplanır (MERCEK bayrağı kapalıyken 7'si görünür). Bu modül yalnız SUNUMDUR:
+ * Yönetim panelindeki sayfalar 9 çalışma alanında toplanır (MERCEK bayrağı kapalıyken 8'i görünür). Bu modül yalnız SUNUMDUR:
  * rota, yetki, bayrak ya da API değiştirmez. CMS kenar çubuğu, Medya Stüdyosu ve Sosyal Stüdyo
  * kabukları aynı tanımı okuyarak aynı çalışma alanı seçicisini ve başlık konumunu gösterir.
  * Envanter: docs/ui-os/ROUTE_ENVANTERI.md
  */
 import type { CmsPermission } from '@/types/cms'
 
-export type WorkspaceId = 'operasyon' | 'haber' | 'medya' | 'sosyal' | 'kaynak' | 'organizasyon' | 'sistem' | 'mercek'
+export type WorkspaceId = 'operasyon' | 'haber' | 'medya' | 'sosyal' | 'rehber' | 'kaynak' | 'organizasyon' | 'sistem' | 'mercek'
 
 export interface Workspace {
   id: WorkspaceId
@@ -34,10 +34,10 @@ export const WORKSPACES: readonly Workspace[] = [
   {
     id: 'haber',
     label: 'Haber Masası',
-    description: 'Haberler, onay, taslak, plan, arşiv, etkinlik ve mail',
+    description: 'Haberler, onay, taslak, plan, arşiv ve mail',
     home: '/admin/news',
     anyOf: ['news:read'],
-    paths: ['/admin/news', '/admin/approvals', '/admin/posts', '/admin/quick', '/admin/planlananlar', '/admin/submissions', '/admin/inbox', '/admin/events', '/admin/archive', '/admin/ai/news', '/admin/authors', '/admin/editors', '/admin/job-classifieds', '/admin/newsletter'],
+    paths: ['/admin/news', '/admin/approvals', '/admin/posts', '/admin/quick', '/admin/planlananlar', '/admin/submissions', '/admin/inbox', '/admin/archive', '/admin/ai/news', '/admin/authors', '/admin/editors', '/admin/newsletter'],
   },
   {
     id: 'medya',
@@ -54,6 +54,14 @@ export const WORKSPACES: readonly Workspace[] = [
     home: '/admin/social/overview',
     anyOf: ['social:view'],
     paths: ['/admin/sosyal', '/admin/social', '/admin/hesap-merkezi', '/admin/smm', '/social-studio'],
+  },
+  {
+    id: 'rehber',
+    label: 'Şehir Rehberi',
+    description: 'Etkinlikler, nöbetçi eczaneler ve iş ilanları',
+    home: '/admin/events',
+    anyOf: ['news:read', 'news:publish'],
+    paths: ['/admin/events', '/admin/eczaneler', '/admin/is-ilanlari', '/admin/job-classifieds'],
   },
   {
     id: 'kaynak',

@@ -32,7 +32,6 @@ Tek tanım kaynağı: `src/lib/admin/adminNav.ts`. Yan menü, sekme satırı, ü
 | Onay Bekleyenler | `/admin/approvals` | Sekme satırı |
 | Taslaklar | `/admin/news?filter=draft` | Sekme satırı |
 | Planlananlar | `/admin/planlananlar` | Sekme satırı |
-| Etkinlikler | `/admin/events` | Sekme satırı |
 | Arşiv | `/admin/archive` | Sekme satırı |
 | Mail Kutusu | `/admin/inbox` | Sekme satırı |
 | Okur Haberleri | `/admin/submissions` | Sekme satırı |
@@ -40,8 +39,16 @@ Tek tanım kaynağı: `src/lib/admin/adminNav.ts`. Yan menü, sekme satırı, ü
 | Hızlı Haber | `/admin/quick` | «Diğer» menüsü |
 | Yazarlar | `/admin/authors` | «Diğer» menüsü |
 | Editörler | `/admin/editors` | «Diğer» menüsü |
-| İş Kariyer | `/admin/job-classifieds` | «Diğer» menüsü |
 | E-posta Bülteni | `/admin/newsletter` | «Diğer» menüsü |
+
+### Şehir Rehberi — giriş `/admin/events`
+
+| Sekme | Adres | Yer |
+|---|---|---|
+| Etkinlikler | `/admin/events` | Sekme satırı |
+| Eczaneler | `/admin/eczaneler` | Sekme satırı |
+| İş İlanları | `/admin/is-ilanlari` | Sekme satırı |
+| İş Kariyer | `/admin/job-classifieds` | «Diğer» menüsü |
 
 ### Medya Stüdyosu — giriş `/admin/video`
 
@@ -148,9 +155,9 @@ Sütunlar: **Sahip** = alan › sekme · **Erişim** = en kısa yol (tıklama sa
 | `/admin/archive` | Haber Masası › Arşiv | Yan menü + sekme (2 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
 | `/admin/authors` | Haber Masası › Yazarlar | Yan menü + «Diğer» menüsü (3 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
 | `/admin/editors` | Haber Masası › Editörler | Yan menü + «Diğer» menüsü (3 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
-| `/admin/events` | Haber Masası › Etkinlikler | Yan menü + sekme (2 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
+| `/admin/events` | Şehir Rehberi › Etkinlikler | Yan menü (1 tık) | Yok | Aynı | Sayfanın kendi durumu (değişmedi) |
 | `/admin/inbox` | Haber Masası › Mail Kutusu | Yan menü + sekme (2 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
-| `/admin/job-classifieds` | Haber Masası › İş Kariyer | Yan menü + «Diğer» menüsü (3 tık) | Yeni haber | Aynı | Sayfanın kendi durumu (değişmedi) |
+| `/admin/job-classifieds` | Şehir Rehberi › İş Kariyer | Yan menü + «Diğer» menüsü (3 tık) | Yok | Aynı | Sayfanın kendi durumu (değişmedi) |
 | `/admin/news` | Haber Masası › Haberler | Yan menü (1 tık) | Yeni haber | Aynı | `?filter=`; düzenleme listeyi kapatmadan pencerede açılır |
 | `/admin/news/[id]/edit` | Haber Masası › Haberler | Yan menü (1 tık) | Yeni haber | Aynı | Kayıt kimliği adreste |
 | `/admin/news/create` | Haber Masası › Haberler | Üst sekmenin sayfasındaki bağlantı ya da ⌘K | — | Aynı | Sayfanın kendi durumu (değişmedi) |
