@@ -64,7 +64,8 @@ export function useNewsCard(newsId: string | null) {
     const a = read<CardAspect>(ASPECT_KEY)
     if (a === '4:5' || a === '9:16' || a === '1:1') setAspectState(a)
     const s = read<Signature>(SIG_KEY)
-    if (s?.mode) setSigState({ mode: s.mode, name: s.name ?? '', handle: s.handle ?? '' })
+    // paylaşımlar filigransızdır: eski kayıtlı özel imza kendiliğinden açılmaz, yalnız adı hatırlanır
+    if (s) setSigState({ mode: 'nahaber', name: s.name ?? '', handle: s.handle ?? '' })
   }, [])
 
   const url = newsId ? `/api/admin/news/${encodeURIComponent(newsId)}/cards` : ''

@@ -22,7 +22,7 @@ function assetsReady(root: string): boolean {
 }
 
 export async function postThemeIsNahaber(): Promise<boolean> {
-  // gazete kapalıyken tek tema: markasız kart + paylaşımda hesabın adı
+  // gazete kapalıyken tek tema: markasız kart
   if (isPublicSiteClosed()) return true
   const env = (process.env.SOCIAL_POST_THEME ?? '').trim().toLowerCase()
   if (env === 'onyeditivi' || env === 'legacy') return false

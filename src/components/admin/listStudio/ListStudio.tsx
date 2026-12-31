@@ -34,8 +34,6 @@ import {
   DUCK_MODES,
   MUSIC_MODES,
   MUSIC_MODE_LABEL,
-  WM_POSITIONS,
-  WM_POS_LABEL,
   eventAnnounce,
   eventSectionMs,
   EXTRAS_MAX,
@@ -208,7 +206,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
         <div className="flex flex-wrap items-start gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3 text-sm text-[rgb(var(--color-text))]">
           <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1">
-            Yeni etkinlik videosu <b>Etkinlik Masası</b>'ndan kurulur: il ve tarih (bugün / bu hafta / yaklaşan) seçin, etkinlikleri işaretleyin, videonun hazırlanacağı hesabı seçin. Hesap adı videoya filigran olarak eklenir; NaHaber logosu bulunmaz.
+            Yeni etkinlik videosu <b>Etkinlik Masası</b>'ndan kurulur: il ve tarih (bugün / bu hafta / yaklaşan) seçin, etkinlikleri işaretleyin, videonun hazırlanacağı hesabı seçin. Videoda filigran ve NaHaber logosu bulunmaz; hesap adı yalnız kapanış kartında yazar.
           </div>
           <a href="/admin/events?video=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] px-3 text-sm font-bold text-white">
             <Plus className="h-4 w-4" /> Etkinlik seç
@@ -642,7 +640,6 @@ function EventListStep({ l, patch, onSelect }: StepProps & ServerProps & { onSel
     ;[m[i], m[j]] = [m[j]!, m[i]!]
     setItems(m)
   }
-  const wm = l.watermark
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -650,28 +647,6 @@ function EventListStep({ l, patch, onSelect }: StepProps & ServerProps & { onSel
         <div className="grid gap-2 sm:grid-cols-2">
           <input value={l.introTitle} onChange={(e) => patch({ introTitle: e.target.value })} placeholder="Antalya'da Bu Hafta" className={field} />
           <input value={l.introSubtitle} onChange={(e) => patch({ introSubtitle: e.target.value })} placeholder="ör. 27 Kasım – 3 Aralık" className={field} />
-        </div>
-      </div>
-      <div className="space-y-2">
-        <H hint={`Hesap: ${l.publisher.name || '—'}${l.publisher.handle ? ` (@${l.publisher.handle})` : ''}. Hesap adı her karede filigran olarak görünür; kapanış kartında da yazılır.`}>Filigran</H>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={!!wm} onChange={(e) => patch({ watermark: e.target.checked ? { text: l.publisher.handle ? `@${l.publisher.handle}` : l.publisher.name, pos: 'sag-ust', opacity: 0.8 } : null })} /> Filigran açık
-          </label>
-          {wm && (
-            <>
-              <input value={wm.text} onChange={(e) => patch({ watermark: { ...wm, text: e.target.value } })} className="h-8 w-56 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 text-sm" />
-              {WM_POSITIONS.map((p) => (
-                <button key={p} type="button" onClick={() => patch({ watermark: { ...wm, pos: p } })} className={chip(wm.pos === p)}>
-                  {WM_POS_LABEL[p]}
-                </button>
-              ))}
-              <label className="text-[12px] font-semibold">
-                Saydamlık %{Math.round(wm.opacity * 100)}
-                <input type="range" min={0.3} max={1} step={0.05} value={wm.opacity} onChange={(e) => patch({ watermark: { ...wm, opacity: Number(e.target.value) } })} className="ml-2 w-28 align-middle" />
-              </label>
-            </>
-          )}
         </div>
       </div>
       <div className="space-y-2">

@@ -3,7 +3,7 @@ import 'server-only'
 /**
  * ETKİNLİK STÜDYOSU — kart şablonları (tek kare / kaydırmalı JPEG).
  * Etkinlik görseli varsa kullanılır (video ise seçilen aralığın ilk saniyesinden kare alınır).
- * NaHaber adı / logosu yoktur; filigran = seçilen hesabın adı.
+ * NaHaber adı / logosu ve filigran yoktur; hesap adı yalnız kapanış kartındadır.
  */
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { FONT_MD, FONT_XB, roundRectPath } from '@/lib/reels/reelTheme'
@@ -98,14 +98,6 @@ function lines(ctx: Ctx, t: string, x: number, y: number, size: number, font: st
     y += size * lh
   }
   return y
-}
-function watermark(ctx: Ctx, list: ListProject, W: number, color: string) {
-  const t = list.watermark?.text || (list.publisher.handle ? `@${list.publisher.handle}` : list.publisher.name)
-  if (!t) return
-  const k = W / 1080
-  ctx.globalAlpha = list.watermark?.opacity ?? 0.85
-  text(ctx, t, W - 40 * k, 40 * k, Math.round(30 * k), FONT_XB, color, W * 0.6, 'right')
-  ctx.globalAlpha = 1
 }
 const monthOf = (r: EvRow) => r.mon
 const dateRange = (rows: EvRow[]) => {
@@ -204,7 +196,6 @@ function k4(e: Env, item: ListItem, r: EvRow) {
   }
   text(ctx, item.event?.price || item.price ? `BİLET: ${item.event?.price || item.price}` : (item.event?.source ? `BİLET: ${item.event.source}` : ''), tx + tw - p, dy + 90 * k, Math.round(30 * k), FONT_XB, pal.text, tw * 0.4, 'right')
   ctx.restore()
-  watermark(ctx, e.list, W, isLight(pal.bg) ? '#111' : '#fff')
 }
 
 // ── K6 İsviçre ızgara ──
@@ -250,7 +241,6 @@ function k6(e: Env, item: ListItem, r: EvRow, photo: Photo) {
     text(ctx, val, x, by + 60 * k, Math.round(40 * k), FONT_XB, pal.text, w - 10 * k)
     x += w + 20 * k
   })
-  watermark(ctx, e.list, W, pal.text)
 }
 
 // ── K7 risograf ──
@@ -296,7 +286,6 @@ function k7(e: Env, item: ListItem, r: EvRow, photo: Photo) {
   const by = H - 230 * k
   text(ctx, up([dayShort(r.date), r.time].filter(Boolean).join(' ')), p, by, Math.round(80 * k), AD_FONT_GROTESK, pal.text, W - p * 2)
   text(ctx, `${r.city} · ${r.venue}`, p, by + 100 * k, Math.round(40 * k), FONT_XB, pal.text, W - p * 2)
-  watermark(ctx, e.list, W, pal.text)
 }
 
 // ── K2 hafta sonu, K10 sahne saatleri ──
@@ -310,10 +299,7 @@ async function kList(e: Env, rows: Array<{ item: ListItem; r: EvRow; photo: Phot
   }
   const p = 56 * k
   let y = 70 * k
-  const handle = list.watermark?.text || (list.publisher.handle ? `@${list.publisher.handle}` : list.publisher.name)
   if (variant === 'haftasonu') {
-    text(ctx, handle, W / 2, y, Math.round(64 * k), AD_FONT_SERIF, pal.text, W - p * 2, 'center')
-    y += 100 * k
     const city = up(rows[0]?.r.city || '')
     if (city) {
       ctx.font = `${Math.round(30 * k)}px ${FONT_XB}`
@@ -329,7 +315,6 @@ async function kList(e: Env, rows: Array<{ item: ListItem; r: EvRow; photo: Phot
     text(ctx, up(list.introSubtitle || rows[0]?.r.city || ''), p, y, Math.round(32 * k), FONT_XB, pal.accent, W - p * 2)
     y += 50 * k
     y = lines(ctx, up(list.introTitle || 'Etkinlik saatleri'), p, y, Math.round(120 * k), AD_FONT_BEBAS, pal.text, W - p * 2, 2, 0.95) + 30 * k
-    watermark(ctx, list, W, pal.text)
   }
   const avail = H - y - 90 * k
   const n = rows.length
@@ -417,7 +402,6 @@ function k3(e: Env, rows: EvRow[]) {
     y += gh + 20 * k
   }
   text(ctx, up(rows[0]?.venue ?? ''), W / 2, H - 80 * k, Math.round(34 * k), FONT_XB, pal.text, W - p * 2, 'center')
-  watermark(ctx, list, W, isLight(pal.accent) ? '#111' : pal.text)
 }
 
 // ── K5 ay takvimi ──
@@ -463,7 +447,6 @@ function k5(e: Env, rows: EvRow[], items: ListItem[]) {
     if (ev) lines(ctx, ev, x + 10 * k, y + ch * 0.48, Math.round(Math.min(19 * k, ch * 0.17)), FONT_XB, c, cw - 16 * k, 2, 1.05)
   }
   text(ctx, `${byDay.size} etkinlik · ${new Set(rows.map((r) => r.venue)).size} mekân`, p, H - 90 * k, Math.round(30 * k), FONT_XB, pal.text, W / 2)
-  watermark(ctx, list, W, pal.text)
 }
 
 // ── K8 kolaj ──
@@ -503,7 +486,6 @@ function k8(e: Env, rows: Array<{ item: ListItem; r: EvRow; photo: Photo }>) {
   const n = rows.length
   const y = lines(ctx, `${n} GÜN ${n} ETKİNLİK`, 60 * k, H - 260 * k, Math.round(110 * k), AD_FONT_BEBAS, pal.text, W - 120 * k, 2, 0.95)
   text(ctx, `${dateRange(rows.map((x) => x.r))} · ${rows[0]?.r.city ?? ''}`, 60 * k, y + 10 * k, Math.round(36 * k), FONT_XB, pal.text, W - 120 * k)
-  watermark(ctx, list, W, pal.text)
 }
 
 // ── K9 harita ──
@@ -562,7 +544,6 @@ function k9(e: Env, rows: EvRow[]) {
     text(ctx, r.title, left + 18 * k, y + 4 * k, Math.round(28 * k), FONT_MD, '#111', bw - 36 * k)
   })
   text(ctx, `${Math.min(4, rows.length)} ETKİNLİK · KONUMLAR HARİTADA`, p, H - 80 * k, Math.round(30 * k), FONT_XB, pal.text, W - p * 2)
-  watermark(ctx, list, W, pal.text)
 }
 
 // ── K11 kaydırmalı set ──
@@ -576,7 +557,6 @@ function k11Cover(e: Env, rows: EvRow[]) {
   ctx.fillStyle = pal.accent
   ctx.fillRect(p, H - 200 * k, 300 * k, 80 * k)
   text(ctx, 'KAYDIR →', p + 30 * k, H - 182 * k, Math.round(40 * k), FONT_XB, isLight(pal.accent) ? '#111' : '#fff', 260 * k)
-  watermark(ctx, list, W, pal.text)
 }
 function k11Item(e: Env, item: ListItem, r: EvRow, photo: Photo, idx: number, total: number) {
   const { ctx, W, H, k, pal } = e
@@ -604,7 +584,7 @@ function k11End(e: Env) {
   text(ctx, 'HANGİSİNE', W / 2, H * 0.34, Math.round(150 * k), AD_FONT_BEBAS, pal.text, W - 100 * k, 'center')
   text(ctx, 'GİDİYORSUN?', W / 2, H * 0.34 + 150 * k, Math.round(150 * k), AD_FONT_BEBAS, pal.text, W - 100 * k, 'center')
   text(ctx, 'yorumlara yaz · arkadaşını etiketle', W / 2, H * 0.34 + 330 * k, Math.round(40 * k), FONT_MD, hexA(pal.text, 0.85), W - 100 * k, 'center')
-  const h = list.watermark?.text || (list.publisher.handle ? `@${list.publisher.handle}` : list.publisher.name) || 'TAKİP ET'
+  const h = (list.publisher.handle ? `@${list.publisher.handle}` : list.publisher.name) || 'TAKİP ET'
   ctx.font = `${Math.round(40 * k)}px ${FONT_XB}`
   const bw = ctx.measureText(h).width + 80 * k
   ctx.fillStyle = pal.accent

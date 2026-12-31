@@ -142,7 +142,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'montaj_hizli',
     label: 'Hızlı Kesim + Kelime Altyazı',
-    description: 'Seslendirme yok, haber müziği. Haberin videoları ve fotoğrafları hızlı kesimlerle akar; cümleler 2–3 kelimelik parçalar halinde belirir. Sağ üstte NaHaber.com filigranı.',
+    description: 'Seslendirme yok, haber müziği. Haberin videoları ve fotoğrafları hızlı kesimlerle akar; cümleler 2–3 kelimelik parçalar halinde belirir.',
     audioMode: 'music_only',
     textStyle: 'scenes',
     music: 'auto',
@@ -152,7 +152,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'montaj_bolunmus',
     label: 'Bölünmüş Ekran',
-    description: 'Seslendirme yok, haber müziği. İki görüntü üstten ve alttan gelip ortada beyaz çizgide birleşir; önce kalın başlık, sonra haber cümleleri. Sağ üstte NaHaber.com filigranı.',
+    description: 'Seslendirme yok, haber müziği. İki görüntü üstten ve alttan gelip ortada beyaz çizgide birleşir; önce kalın başlık, sonra haber cümleleri.',
     audioMode: 'music_only',
     textStyle: 'scenes',
     music: 'auto',
@@ -162,7 +162,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'montaj_kaynak',
     label: 'Kaynak Kartı',
-    description: 'Seslendirme yok, haber müziği. Haber cümlesi beyaz alıntı kartında, görüntünün üstünde; kaynak verilmişse kartın altında. Sağ üstte NaHaber.com filigranı.',
+    description: 'Seslendirme yok, haber müziği. Haber cümlesi beyaz alıntı kartında, görüntünün üstünde; kaynak verilmişse kartın altında.',
     audioMode: 'music_only',
     textStyle: 'scenes',
     music: 'auto',
@@ -226,8 +226,8 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     // ORİJİNAL VİDEO + FİLİGRAN: kendi yolu vardır (originalOverlay.ts); kare kare çizilmez, süre kısaltılmaz
     id: 'orijinal_filigran',
-    label: 'Orijinal Video + Filigran',
-    description: 'Haberin videosu kendi sesi ve kendi süresiyle; 9:16 değilse tam ekran kırpılır. Üstünde yalnız NaHaber filigranı ve girişte kısa açıklama yazısı.',
+    label: 'Orijinal Video + Giriş Yazısı',
+    description: 'Haberin videosu kendi sesi ve kendi süresiyle; 9:16 değilse tam ekran kırpılır. Üstünde yalnız girişte kısa açıklama yazısı.',
     audioMode: 'video_only',
     textStyle: 'intro',
     music: 'none',
@@ -369,7 +369,7 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
   { id: 'auto', label: 'AI önerisi (varsayılan) — habere göre' },
-  { id: 'orijinal_filigran', label: 'Orijinal Video + Filigran — kendi sesi ve süresi, girişte açıklama' },
+  { id: 'orijinal_filigran', label: 'Orijinal Video + Giriş Yazısı — kendi sesi ve süresi, girişte açıklama' },
   { id: 'sosyal_haber', label: 'Sosyal Haber — orijinal ses + anlatım (videolu haber)' },
   { id: 'sahadan', label: 'Sahadan — önce orijinal ses, sonra anlatım' },
   { id: 'standart', label: 'Standart Haber — kategori tasarımı, seslendirmeli, müzikli' },

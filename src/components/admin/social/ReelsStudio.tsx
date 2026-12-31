@@ -853,7 +853,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     presetId: presetId || null,
     customTemplateId: customTpl?.id ?? null,
     // önizlenen metin (AI editörün ya da editörün yazdığı) aynen okunur; sunucu metni yeniden yazdırmaz
-    // Orijinal Video + Filigran: yalnız editörün yazdığı giriş yazısı gider (AI'ın okuma metni ekrana basılmaz)
+    // Orijinal Video + Giriş Yazısı: yalnız editörün yazdığı giriş yazısı gider (AI'ın okuma metni ekrana basılmaz)
     voiceText: script.trim() && (effectiveTpl !== ORIGINAL_OVERLAY_ID || scriptSource === 'studio') ? script.trim() : null,
     // metin boşsa üretim sırasında AI bu seçeneklerle yazar
     voiceOptions: voiceOpts,
@@ -1624,9 +1624,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       ))}
                     </div>
                   </Section>
-                  <Section title="İmza" hint={dSig.mode === 'nahaber' ? 'paylaşan hesabın adı kendiliğinden yazılır' : dSig.mode === 'none' ? 'filigran yok' : 'sizin adınız'}>
+                  <Section title="İmza" hint={dSig.mode === 'custom' ? 'sizin adınız' : 'filigran yok'}>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {([['nahaber', 'Hesabın adı'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([k, l]) => (
+                      {([['nahaber', 'Filigransız'], ['custom', 'Özel imza']] as const).map(([k, l]) => (
                         <button key={k} type="button" onClick={() => { setDSig((c) => ({ ...c, mode: k })); setDigest(null) }} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dSig.mode === k ? 'border-red-600 bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
                           {l}
                         </button>

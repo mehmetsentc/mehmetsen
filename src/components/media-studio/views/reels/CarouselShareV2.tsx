@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): haberin videoları kendi sesleriyle, NaHaber filigranlı 4:5 kareler
+ * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): haberin videoları kendi sesleriyle, filigransız 4:5 kareler
  * olarak tek Instagram gönderisinde. Önce kareler hazırlanıp gösterilir; hesaplar seçilir; satır içi onaydan
  * sonra her hesaba ayrı ayrı gönderilir. Sonucu belirsiz kalan gönderi kendiliğinden yeniden gönderilmez.
  */
@@ -71,7 +71,7 @@ export function CarouselShareV2({ newsId }: { newsId: string }) {
   const ig = (accounts ?? []).filter((a) => a.platform === 'instagram')
   return (
     <div className="space-y-4">
-      <Note>Haberin videoları kendi sesleriyle, NaHaber filigranlı 4:5 kareler olur; ilk karede başlık yazar. Haberde tek video varsa fotoğrafları eklenir. Yalnız Instagram (Facebook ve Threads videolu kaydırmalı gönderiyi API’den kabul etmiyor). Ücretli işlem yok.</Note>
+      <Note>Haberin videoları kendi sesleriyle, filigransız 4:5 kareler olur; ilk karede başlık yazar. Haberde tek video varsa fotoğrafları eklenir. Yalnız Instagram (Facebook ve Threads videolu kaydırmalı gönderiyi API’den kabul etmiyor). Ücretli işlem yok.</Note>
 
       {slides === null ? (
         <div className="space-y-2">

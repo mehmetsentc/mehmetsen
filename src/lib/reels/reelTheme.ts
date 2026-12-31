@@ -81,7 +81,7 @@ export type VideoSignature = { mode: 'nahaber' | 'none' | 'custom'; name?: strin
 
 /** Videoda imza: NaHaber (varsayılan) · imzasız · özel ad. Logo yerine adın baş harfi ya da boş görsel. */
 export async function signatureBrand(base: Brand, sig: VideoSignature | null | undefined): Promise<Brand> {
-  // gazete kapalıyken varsayılan imza markasızdır; hesabın adı paylaşımda basılır (social/accountWatermark.ts)
+  // gazete kapalıyken varsayılan imza markasızdır; paylaşımlar filigransızdır (1 Oca 2027)
   if (!sig || sig.mode === 'nahaber') return base
   const name = sig.mode === 'custom' ? (sig.name?.trim() || null) : null
   const handle = sig.mode === 'custom' ? (sig.handle?.trim().replace(/^@/, '') || null) : null

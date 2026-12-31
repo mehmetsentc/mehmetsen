@@ -228,7 +228,7 @@ function Hub(props: { projects: StoryProject[] | null; onStart: (s: 'news' | 'te
           <button type="button" onClick={() => props.onStart('upload')} className={cn(startCard, 'border-[rgb(var(--color-border))]')}>
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><Upload className="h-5 w-5" /></span>
             <span className="text-base font-extrabold text-[rgb(var(--color-text))]">Kendi videonu yükle</span>
-            <span className="text-[13px] leading-relaxed text-[rgb(var(--color-muted))]">Bilgisayardan videoyu yükle; manşet, seslendirme ya da sade filigran şablonu seç.</span>
+            <span className="text-[13px] leading-relaxed text-[rgb(var(--color-muted))]">Bilgisayardan videoyu yükle; manşet, seslendirme ya da sade şablon seç.</span>
           </button>
           <button type="button" onClick={() => props.onStart('digest')} className={cn(startCard, 'border-[rgb(var(--color-border))]')}>
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"><ListVideo className="h-5 w-5" /></span>

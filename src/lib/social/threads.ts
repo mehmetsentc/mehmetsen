@@ -26,7 +26,6 @@ import { INVALID_TARGET_ERROR, isUsableThreadsTarget } from './accounts/targetGu
 import { errorLogFields, safeErrorText, socialLog } from './safeLog'
 import { withLegacyPublishLock, type LegacyPublishOptions, type LockedPublishResult } from './accounts/legacyLock'
 import { singleImageGuard } from './imagePolicy'
-import { withAccountMark } from './accountWatermark'
 import { DEFAULT_SHARE_TAGS } from '@/lib/social/defaultTags'
 
 const THREADS_API_BASE = THREADS_GRAPH_BASE
@@ -404,9 +403,9 @@ export async function publishToThreads(
   // sessizce ilk görsele düşürülmez (bkz. imagePolicy.ts).
   const imageBlock = singleImageGuard(payload, 'threads')
   if (imageBlock) return imageBlock
-  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'threads' }, (p) => publishToThreadsUnlocked(p, target))
+  if (target !== undefined) return publishToThreadsUnlocked(payload, target)
   return withLegacyPublishLock(
     { platform: 'threads', format: 'post', newsId: payload.newsId, options: legacy },
-    () => withAccountMark(payload, { platform: 'threads' }, (p) => publishToThreadsUnlocked(p)),
+    () => publishToThreadsUnlocked(payload),
   )
 }

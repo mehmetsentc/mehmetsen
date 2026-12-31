@@ -4,13 +4,13 @@ import 'server-only'
  * ETKİNLİK VİDEO STÜDYOSU — Etkinlik Masası'ndan seçilen etkinliklerden tek video projesi kurar.
  * Proje Liste Stüdyosu altyapısını kullanır (listType 'etkinlik', studio 'etkinlik'):
  * parça parça render, birleştirme, seslendirme ve paylaşım aynı yoldan gider.
- * Hesap video kurulmadan önce seçilir: hesap adı filigran ve kapanış kartına yazılır.
+ * Hesap video kurulmadan önce seçilir: hesap adı kapanış kartına yazılır (filigran yok).
  * NaHaber logosu / adı videoya eklenmez.
  */
 import type { DeskItem, DeskMedia } from '@/lib/events/eventDesk'
 import { trDateParts } from '@/lib/events/eventDesk'
 import { findDeskItem, loadDesk } from '@/lib/events/eventDeskStore'
-import { LIST_LIMITS, WM_POSITIONS, defaultList, eventAnnounce, isOneOf, newListItem, defaultIntroAnnounce, type ListItem, type ListMedia, type ListProject, type WmPos } from './listModel'
+import { LIST_LIMITS, defaultList, eventAnnounce, isOneOf, newListItem, defaultIntroAnnounce, type ListItem, type ListMedia, type ListProject } from './listModel'
 import { probeRemoteMedia } from '@/lib/media/localMedia'
 import { listAudit, newListId, putNewList } from './listStore'
 
@@ -96,9 +96,7 @@ export async function createEventList(
   list.accountId = account.id
   const handle = (account.username ?? '').replace(/^@/, '')
   list.publisher = { name: clip(account.displayName, 60), handle: clip(handle, 40), slogan: 'Şehrin etkinlikleri için takip et' }
-  const pos: WmPos = isOneOf(WM_POSITIONS, raw.wmPos) ? raw.wmPos : 'sag-ust'
-  const wmText = clip(typeof raw.wmText === 'string' && raw.wmText.trim() ? raw.wmText : handle ? `@${handle}` : account.displayName, 70)
-  list.watermark = raw.watermark === false ? null : { text: wmText, pos, opacity: 0.8 }
+  list.watermark = null
   list.introAnnounce = defaultIntroAnnounce(list)
   await putNewList(list)
   await listAudit(uid, 'lists.project.save', list, { what: 'from_events', count: list.items.length, studio: 'etkinlik', accountId: account.id })

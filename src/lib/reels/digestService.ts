@@ -158,7 +158,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
     })
     const id = createHash('sha1').update(`${ids.join(',')}|${Date.now()}`).digest('hex').slice(0, 20)
     const file = getAdminStorage().bucket(BUCKET).file(`videos/reels/digest_${id}.mp4`)
-    await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', ...(sig.mode === 'nahaber' ? { metadata: accountMarkMeta('dikey', r.seconds) } : {}) } })
+    await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', ...(sig.mode === 'nahaber' ? { metadata: accountMarkMeta('dikey') } : {}) } })
     await file.makePublic()
     const lead = items.find((x) => x.media.kind === 'image')?.media
     const coverUrl = await saveDigestCover(id, { headline: title, category: dateLabel, image: lead?.kind === 'image' ? lead.data : null, variant: digestCoverVariant(o.cover), signature: sig })

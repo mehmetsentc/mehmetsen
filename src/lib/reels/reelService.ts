@@ -1125,7 +1125,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     let text = own ?? defaultIntroText(src.headline, src.summary)
     const base = { newsId, mediaBasis: src.mediaBasis, voiceText: text, editor: own ? ('studio' as const) : ('rules' as const), music: 'none' as const, template: ORIGINAL_OVERLAY_ID, media: 'video' as const }
     if (opts.dryRun) return { ...base, url: '', reused: false }
-    if (!src.videoUrl) throw new Error('Bu haberde kullanılabilir video bulunamadı; «Orijinal Video + Filigran» için haberin kendi videosu gerekir.')
+    if (!src.videoUrl) throw new Error('Bu haberde kullanılabilir video bulunamadı; «Orijinal Video + Giriş Yazısı» için haberin kendi videosu gerekir.')
     if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
     const hash = `of2${isPublicSiteClosed() ? 'm' : ''}-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
     const cover = async () => (sig || langCode ? null : (await coverFor(newsId, src, 'haber', coverVariant, cityAccent)).url)
@@ -1159,7 +1159,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         const card = await findEndCard(ffmpeg, got.path, (await probeMedia(ffmpeg, got.path)).duration).catch(() => null)
         cutAt = card == null ? null : card - 0.25
       }
-      jobStep('cizim', undefined, 'Filigran ve giriş yazısı ekleniyor')
+      jobStep('cizim', undefined, 'Giriş yazısı ekleniyor')
       const { renderOriginalOverlay } = await import('./originalOverlay')
       const { withRenderSlot } = await import('./renderGate')
       const slotWaitMs = opts.deadlineAt ? Math.max(0, opts.deadlineAt - Date.now() - RENDER_AND_PUBLISH_MS) : RENDER_SLOT_MAX_WAIT_MS
@@ -1180,7 +1180,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         metadata: {
           contentType: 'video/mp4',
           cacheControl: 'public, max-age=86400',
-          metadata: { media: 'video', mediaBasis: src.mediaBasis, seconds: r.seconds.toFixed(2), engine: 'none', template: ORIGINAL_OVERLAY_ID, optionsHash: hash, scriptVersion: REEL_SCRIPT_VERSION, videoSource: videoSourceKey(src), ...(sig ? {} : accountMarkMeta('dikey', r.seconds)) },
+          metadata: { media: 'video', mediaBasis: src.mediaBasis, seconds: r.seconds.toFixed(2), engine: 'none', template: ORIGINAL_OVERLAY_ID, optionsHash: hash, scriptVersion: REEL_SCRIPT_VERSION, videoSource: videoSourceKey(src), ...(sig ? {} : accountMarkMeta('dikey')) },
         },
       })
       await file.makePublic()
@@ -1462,7 +1462,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
           scriptVersion: REEL_SCRIPT_VERSION,
           videoSource: videoSourceKey(src),
           videoFallback: videoFallback ? String(prevVideoFallbacks + 1) : '',
-          ...(sig ? {} : accountMarkMeta('dikey', r.seconds)),
+          ...(sig ? {} : accountMarkMeta('dikey')),
         },
       },
     })
@@ -1589,7 +1589,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
   const tmps: string[] = []
   const upload = async (local: string, kind: 'video' | 'image', seconds: number | null) => {
     const name = `reels/carousel/${newsId}/${hash}/${slides.length}.${kind === 'video' ? 'mp4' : 'jpg'}`
-    await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400', ...(sig ? {} : { metadata: accountMarkMeta('dikey', seconds) }) } })
+    await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400', ...(sig ? {} : { metadata: accountMarkMeta('dikey') }) } })
     await bucket.file(name).makePublic()
     slides.push({ kind, url: `https://storage.googleapis.com/${REEL_BUCKET}/${name}`, seconds })
   }
@@ -1608,7 +1608,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
         input = await withoutSourceEnd(got.path, `${newsId}-c${i}`)
         if (input !== got.path) tmps.push(input)
       }
-      jobStep('cizim', undefined, `Video ${i + 1}/${files.length}: filigran ekleniyor`)
+      jobStep('cizim', undefined, `Video ${i + 1}/${files.length}: kare hazırlanıyor`)
       try {
         const r = await renderCarouselSlide({ input, kind: 'video', text: slides.length === 0 ? text : null, signature: sig })
         tmps.push(r.path)

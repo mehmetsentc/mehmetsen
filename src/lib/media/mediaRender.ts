@@ -237,7 +237,7 @@ export async function renderClip(input: ClipRenderInput): Promise<ClipRenderOutp
     // Cover: a frame one second in (or the middle of a very short clip).
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, seconds / 2).toFixed(2), '-i', outPath, '-frames:v', '1', '-q:v', '3', jpgPath], 60_000).catch(() => undefined)
 
-    await bucket.file(mp4Name).save(await fs.readFile(outPath), { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', metadata: accountMarkMeta('dikey', seconds) } })
+    await bucket.file(mp4Name).save(await fs.readFile(outPath), { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', metadata: accountMarkMeta('dikey') } })
     await bucket.file(mp4Name).makePublic()
     let coverUrl: string | null = null
     try {

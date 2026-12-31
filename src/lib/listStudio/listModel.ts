@@ -284,7 +284,7 @@ export interface ListProject {
   logoPlacement: LogoPlacement
   /** paylaşım metni (boş = otomatik: başlık + sıralar + etiketler) */
   caption: string
-  /** ETKİNLİK: yayınlanacak hesap (oluştururken seçilir) ve filigranı */
+  /** ETKİNLİK: yayınlanacak hesap (oluştururken seçilir); filigran alanı artık çizilmez */
   accountId: string | null
   watermark: Watermark | null
   /** fon müziği: açık / kapalı (pakete göre hazır müzik) */
@@ -1162,7 +1162,7 @@ export function compileWhole(list: ListProject, sfxUrl: (n: SfxName) => string |
 
 /** Kart çıktısının anahtarı (içerik değişmeden yeniden üretilmez). */
 export function cardsKey(list: ListProject): string {
-  return fnv(JSON.stringify(['lcard1', list.template, list.accent, list.bgColor, list.textColor, list.aspect, list.introTitle, list.introSubtitle, list.publisher, list.watermark, list.items.map((x) => [x.title, x.subtitle, x.event, x.media?.url ?? null, x.media?.kind ?? null, x.media?.inMs ?? 0, x.coverUrl])]))
+  return fnv(JSON.stringify(['lcard2', list.template, list.accent, list.bgColor, list.textColor, list.aspect, list.introTitle, list.introSubtitle, list.publisher, list.watermark, list.items.map((x) => [x.title, x.subtitle, x.event, x.media?.url ?? null, x.media?.kind ?? null, x.media?.inMs ?? 0, x.coverUrl])]))
 }
 export function cardsProblem(list: ListProject): string | null {
   if (list.listType !== 'etkinlik' || !isCardTemplate(list.template)) return 'Kart şablonu seçin'

@@ -17,7 +17,6 @@ import { META_GRAPH_API_VERSION } from './graphConfig'
 import { platformError, PlatformApiError, safeErrorText, socialLog } from './safeLog'
 import { DRAINING_TEXT, isDraining } from './publishDrain'
 import type { PublishAttempt } from './accounts/targetedPublish'
-import { withAccountMark } from './accountWatermark'
 
 /** coverUrl (REELS-5): NaHaber cover JPEG for the Instagram grid / Reels tab. */
 export type ReelPublishInput = {
@@ -58,18 +57,12 @@ async function form(url: string, params: Record<string, string>): Promise<{ stat
   return { status: res.status, json }
 }
 
-export const publishInstagramReel = (input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'instagram' }, (i) => publishInstagramReelMarked(i, target, attempt))
-
-async function publishInstagramReelMarked(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishInstagramReel(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   return publishInstagramVideo(input, target, 'REELS', attempt)
 }
 
 /** REELS-3: the reel MP4 as an Instagram story (no caption on stories). */
-export const publishInstagramVideoStory = (input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'instagram' }, (i) => publishInstagramVideoStoryMarked(i, target, attempt))
-
-async function publishInstagramVideoStoryMarked(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishInstagramVideoStory(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   return publishInstagramVideo(input, target, 'STORIES', attempt)
 }
 
@@ -147,10 +140,7 @@ async function waitInstagramContainer(base: string, token: string, id: string, w
  * Bir kare hazırlanamazsa gönderi YAPILMAZ (eksik gönderi ya da tek kareye düşme yok). Yayınlama isteği
  * gönderilip cevap kaybolursa hata yukarı atılır: kayıt «belirsiz» olur, kendiliğinden tekrar gönderilmez.
  */
-export const publishInstagramMediaCarousel = (input: CarouselPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'instagram' }, (i) => publishInstagramMediaCarouselMarked(i, target, attempt))
-
-async function publishInstagramMediaCarouselMarked(input: CarouselPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishInstagramMediaCarousel(input: CarouselPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableInstagramTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (input.slides.length < 2 || input.slides.length > 10) return { success: false, error: 'Kaydırmalı gönderi 2–10 kare olmalı' }
   if (input.slides.some((s) => !s.url.startsWith('https://'))) return { success: false, error: 'Kareler için herkese açık https adres gerekli' }
@@ -196,10 +186,7 @@ async function publishInstagramMediaCarouselMarked(input: CarouselPublishInput, 
   }
 }
 
-export const publishFacebookReel = (input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'facebook' }, (i) => publishFacebookReelMarked(i, target, attempt))
-
-async function publishFacebookReelMarked(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishFacebookReel(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableFacebookTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Reels için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -239,10 +226,7 @@ async function publishFacebookReelMarked(input: ReelPublishInput, target: Facebo
  * REELS-3: the reel MP4 as a Facebook Page story.
  * POST /{page-id}/video_stories upload_phase=start → rupload file_url → upload_phase=finish.
  */
-export const publishFacebookVideoStory = (input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'facebook' }, (i) => publishFacebookVideoStoryMarked(i, target, attempt))
-
-async function publishFacebookVideoStoryMarked(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishFacebookVideoStory(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableFacebookTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Video için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -292,10 +276,7 @@ export function threadsVideoText(caption: string): string {
   return `${(at > 300 ? cut.slice(0, at) : cut).trim()}…`
 }
 
-export const publishThreadsVideo = (input: ReelPublishInput, target: ThreadsPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'threads' }, (i) => publishThreadsVideoMarked(i, target, attempt))
-
-async function publishThreadsVideoMarked(input: ReelPublishInput, target: ThreadsPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+export async function publishThreadsVideo(input: ReelPublishInput, target: ThreadsPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableThreadsTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Video için herkese açık https video URL gerekli' }
   const base = target.apiBase

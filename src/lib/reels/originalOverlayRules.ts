@@ -1,12 +1,12 @@
 /**
- * ORİJİNAL VİDEO + FİLİGRAN — saf kurallar (istemci, sunucu ve test ortak kullanır).
+ * ORİJİNAL VİDEO + GİRİŞ YAZISI — saf kurallar (istemci, sunucu ve test ortak kullanır).
  */
 import { isReelShape } from './sourceFrame'
 
 export const ORIGINAL_OVERLAY_ID = 'orijinal_filigran' as const
 
 /** Paylaşım penceresinde bu tarz seçilince görünen açıklama. */
-export const ORIGINAL_HINT = 'Haberin videosu kendi sesi ve süresiyle gider; 9:16 değilse tam ekran olacak şekilde kırpılır; üstünde yalnız NaHaber filigranı ve girişte haberin başlığı ile kısa özeti olur.'
+export const ORIGINAL_HINT = 'Haberin videosu kendi sesi ve süresiyle gider; 9:16 değilse tam ekran olacak şekilde kırpılır; üstünde yalnız girişte haberin başlığı ile kısa özeti olur.'
 
 export type IntroText = { title: string; body: string }
 

@@ -50,7 +50,7 @@ function Layers({ k, image }: { k: NewsCardCtl; image: string | null }) {
   const rows: Array<[string, string, string | null]> = [
     ['Metin ve başlık', k.content?.headline || 'başlık boş', 'kart-baslik'],
     ['Kaynak görsel', image ? 'haberin görseli' : 'haberde görsel yok', null],
-    ['Marka / logo', k.sig.mode === 'nahaber' ? 'Hesabın adı' : k.sig.mode === 'custom' ? 'özel imza' : 'imzasız', 'kart-imza'],
+    ['Marka / logo', k.sig.mode === 'custom' ? 'özel imza' : 'filigransız', 'kart-imza'],
     ['Arka plan', k.tpl ? NEWS_CARD_INFO[k.tpl].label : 'şablon', 'kart-sablon'],
     ['Maskeler', 'kart şablonlarında maske yok', null],
   ]
@@ -152,7 +152,7 @@ function Settings({ k }: { k: NewsCardCtl }) {
       <details className="border-t border-[rgb(var(--border-subtle))] pt-4">
         <summary className="cursor-pointer text-[14px] font-semibold">İmza</summary>
         <div id="kart-imza" className="mt-3 space-y-3">
-          <Segmented label="İmza" value={k.sig.mode} onChange={(mode) => k.setSig({ mode })} options={[{ id: 'nahaber', label: 'Hesabın adı' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} />
+          <Segmented label="İmza" value={k.sig.mode} onChange={(mode) => k.setSig({ mode })} options={[{ id: 'nahaber', label: 'Filigransız' }, { id: 'custom', label: 'Özel imza' }]} />
           {k.sig.mode === 'custom' ? <div className="grid grid-cols-2 gap-3"><Field label="Ad"><input className="st-input" maxLength={40} value={k.sig.name} onChange={(e) => k.setSig({ name: e.target.value })} /></Field><Field label="Kullanıcı adı"><input className="st-input" maxLength={31} placeholder="@kullanici" value={k.sig.handle} onChange={(e) => k.setSig({ handle: e.target.value })} /></Field></div> : null}
         </div>
       </details>
@@ -204,7 +204,7 @@ export function CardStudioV2(p: CardStudioCtl) {
     </div>
   )
 
-  const brand = k.sig.mode === 'nahaber' ? 'Hesabın adı' : k.sig.mode === 'custom' ? [k.sig.name, k.sig.handle].filter(Boolean).join('  ') : ''
+  const brand = k.sig.mode === 'custom' ? [k.sig.name, k.sig.handle].filter(Boolean).join('  ') : ''
   const middle = (x: ReactNode) => <div className="flex h-full flex-col justify-center">{x}</div>
   const center = !picked ? middle(p.items === null ? <Skeleton className="mx-auto aspect-[4/5] h-[70%]" /> : <EmptyState icon={Newspaper} title="Haber seçin" text="Kart, seçtiğiniz haberin metninden hazırlanır." />)
     : k.error ? middle(<ErrorState title="Haber okunamadı" text={k.error} onRetry={() => void k.load()} />)

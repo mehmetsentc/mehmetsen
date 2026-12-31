@@ -1,7 +1,7 @@
 /**
  * ETKİNLİK VİDEO STÜDYOSU
  *   GET  /api/admin/list-studio/events            → videonun hazırlanacağı hesaplar (kullanıcının yetkili olduğu, etkin, yeni bağlantılı)
- *   POST /api/admin/list-studio/events { eventIds[], accountId, introTitle?, title?, aspect?, wmText?, wmPos?, watermark? }
+ *   POST /api/admin/list-studio/events { eventIds[], accountId, introTitle?, title?, aspect? }
  *        → seçilen etkinliklerden tek video projesi (Liste Stüdyosu altyapısı, studio 'etkinlik')
  * Yalnız sosyal hesap yöneticileri; il yöneticisi yalnız kendi il hesaplarını görür (listManualTargetAccounts).
  * Hiçbir şey paylaşılmaz: paylaşım stüdyoda «Paylaş» ile, ayrıca yapılır.

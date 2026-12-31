@@ -34,7 +34,6 @@ import { TIKTOK_API_BASE } from './graphConfig'
 import { queryTikTokCreatorInfo, tiktokRequest, isTikTokPrivacyLevel, TIKTOK_OPEN_ID_RE, type TikTokCreatorInfo, type TikTokPrivacyLevel } from './accounts/connect/tiktokOAuth'
 import { neutralizeSocialText } from './sensitiveNews'
 import { socialLog } from './safeLog'
-import { withAccountMark } from './accountWatermark'
 
 export type TikTokPostMode = 'direct' | 'inbox'
 
@@ -231,10 +230,7 @@ export interface TikTokPublishOutcome extends SocialPublishResult {
   tiktokStatus?: TikTokStatus | null
 }
 
-export const publishTikTokVideo = (input: TikTokPublishInput, target: TikTokPublishTarget, deps: { fetch?: FetchFn; pollMs?: number; pollTimes?: number; creatorInfo?: TikTokCreatorInfo } = {}): Promise<TikTokPublishOutcome> =>
-  withAccountMark(input, { accountId: target?.accountId, platform: 'tiktok' }, (i) => publishTikTokVideoMarked(i, target, deps))
-
-async function publishTikTokVideoMarked(
+export async function publishTikTokVideo(
   input: TikTokPublishInput,
   target: TikTokPublishTarget,
   deps: { fetch?: FetchFn; pollMs?: number; pollTimes?: number; creatorInfo?: TikTokCreatorInfo } = {},

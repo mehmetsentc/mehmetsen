@@ -163,7 +163,7 @@ export async function buildScoreVideo(o: ScoreVideoOptions): Promise<DigestRecor
   })
   const id = createHash('sha1').update(`skor|${o.template}|${chosen.map((m) => m.id).join(',')}|${Date.now()}`).digest('hex').slice(0, 20)
   const file = getAdminStorage().bucket(BUCKET).file(`videos/reels/digest_${id}.mp4`)
-  await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', ...((o.signature?.mode ?? 'nahaber') === 'nahaber' ? { metadata: accountMarkMeta('dikey', r.seconds) } : {}) } })
+  await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400', ...((o.signature?.mode ?? 'nahaber') === 'nahaber' ? { metadata: accountMarkMeta('dikey') } : {}) } })
   await file.makePublic()
   const coverUrl = await saveDigestCover(id, { headline: data.title, category: g.leagueName, place: data.roundLabel || data.dateLabel, variant: digestCoverVariant(o.cover), style: 'spor', signature: o.signature })
   const rec: DigestRecord = {

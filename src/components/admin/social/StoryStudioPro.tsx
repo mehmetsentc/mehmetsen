@@ -5,7 +5,7 @@
  *
  *   ┌ üst çubuk: proje · başlık · biçim (dikey / yatay) · süre (1 / 3 / 5 / 10 dk) · stil · planla · üret ┐
  *   │ sol: Medya kutusu (sürükle-bırak yükleme, kütüphane videosu) · Çekim listesi · Proje ayarları     │
- *   │ orta: gerçek kare önizleme (altyazı, etiket, filigran yerleşimi) · üretilen video · paylaşım      │
+ *   │ orta: gerçek kare önizleme (altyazı, etiket) · üretilen video · paylaşım      │
  *   │ sağ: sahne denetçisi (metin, vurgu, etiket, görüntü, video başlangıcı, çekim notu)                │
  *   └ alt: zaman çizelgesi — süreyle orantılı bloklar, sürükleyerek sıralama, medyayı bloğa bırakma     ┘
  *
@@ -1564,8 +1564,6 @@ export function FramePreview(props: { scene: StoryScene | null; asset: StoryAsse
           {s.label}
         </span>
       ) : null}
-      {/* watermark size reference (it drifts slowly over the whole frame) */}
-      <span className="absolute rounded bg-white/15" style={{ width: 150 * k, height: 156 * k, right: 60 * k, top: (F.h / 2) * k - 78 * k }} title="Filigran (video boyunca yavaşça gezer)" />
       {/* caption */}
       {s ? (
         <span className="absolute -translate-x-1/2 -translate-y-1/2 rounded-lg text-center font-black leading-tight" style={{ left: `${((F.safe.left + F.safe.right) / 2 / F.w) * 100}%`, top: F.captionY * k, maxWidth: (F.safe.right - F.safe.left - 70) * k, background: th.box, color: th.text, fontSize: F.capSize * k, padding: `${18 * k}px ${32 * k}px` }}>

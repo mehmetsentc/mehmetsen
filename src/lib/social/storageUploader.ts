@@ -59,7 +59,7 @@ export async function uploadSocialImage(
   buffer: Buffer,
   newsId: string,
   filenameHint?: string,
-  /** depoda dosyaya yazılacak ek bilgi (hesap filigranı yeri) */
+  /** depoda dosyaya yazılacak ek bilgi (markasız çizim işareti) */
   extraMeta: Record<string, string> = {},
 ): Promise<string | null> {
   // Test (preview) ortamı: medya kovası hazır değilse hiçbir yükleme yapılmaz.

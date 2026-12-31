@@ -41,7 +41,6 @@ import { storyHistoryOf } from '@/lib/news/storyLinks'
 import { rewriteForSocial, rewriteForPlatform, logAiRewrite } from '@/services/metaAiRewriteService'
 import { withLegacyPublishLock, type LegacyPublishOptions, type LockedPublishResult } from './accounts/legacyLock'
 import { singleImageGuard } from './imagePolicy'
-import { withAccountMark } from './accountWatermark'
 
 const GRAPH_BASE = FACEBOOK_GRAPH_BASE
 const GRAPH_UA = 'NaHaber/1.0 (+https://www.nahaber.com)'
@@ -930,10 +929,10 @@ export async function publishToFacebook(
   // sessizce ilk görsele düşürülmez (bkz. imagePolicy.ts).
   const imageBlock = singleImageGuard(payload, 'facebook')
   if (imageBlock) return imageBlock
-  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'facebook' }, (p) => publishToFacebookUnlocked(p, target))
+  if (target !== undefined) return publishToFacebookUnlocked(payload, target)
   return withLegacyPublishLock(
     { platform: 'facebook', format: 'post', newsId: payload.newsId, options: legacy },
-    () => withAccountMark(payload, { platform: 'facebook' }, (p) => publishToFacebookUnlocked(p)),
+    () => publishToFacebookUnlocked(payload),
   )
 }
 
@@ -947,9 +946,9 @@ export async function publishFacebookStory(
   target?: FacebookPublishTarget,
   legacy?: LegacyPublishOptions,
 ): Promise<LockedPublishResult> {
-  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'facebook' }, (p) => publishFacebookStoryUnlocked(p, target))
+  if (target !== undefined) return publishFacebookStoryUnlocked(payload, target)
   return withLegacyPublishLock(
     { platform: 'facebook', format: 'story', newsId: payload.newsId, options: legacy },
-    () => withAccountMark(payload, { platform: 'facebook' }, (p) => publishFacebookStoryUnlocked(p)),
+    () => publishFacebookStoryUnlocked(payload),
   )
 }

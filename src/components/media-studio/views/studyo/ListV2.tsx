@@ -72,7 +72,7 @@ export function ListHomeV2(p: { studio: Studio; lists: ListProject[] | null; err
               content: (
                 <div className="space-y-5 p-4">
                   <ol className="space-y-4">
-                    {[['İl ve tarih', 'Bugün, bu hafta ya da yaklaşan etkinlikler'], ['Etkinlikler', 'Videoda yer alacakları işaretleyin'], ['Hesap', 'Hesap adı videoya filigran olarak eklenir']].map(([t, d], i) => (
+                    {[['İl ve tarih', 'Bugün, bu hafta ya da yaklaşan etkinlikler'], ['Etkinlikler', 'Videoda yer alacakları işaretleyin'], ['Hesap', 'Hesap adı kapanış kartında yazar']].map(([t, d], i) => (
                       <li key={t} className="flex gap-3">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-[13px] font-bold">{i + 1}</span>
                         <span><span className="st-h3 block">{t}</span><span className="st-meta block">{d}</span></span>
@@ -226,7 +226,6 @@ export function ContentStepV2({ l, patch, sel, logo }: { l: ListProject; patch: 
     if (lost) ask({ title: 'Sıralar kaldırılsın mı?', text: `Son ${l.items.length - k} sıra klipleriyle birlikte listeden çıkar.`, action: 'Kaldır', danger: true, onYes: go })
     else go()
   }
-  const wm = l.watermark
   const pub = (p: Partial<ListProject['publisher']>) => patch({ publisher: { ...l.publisher, ...p } })
   const num = (v: string) => (v ? Math.round(Number(v)) : null)
   return (
@@ -279,18 +278,7 @@ export function ContentStepV2({ l, patch, sel, logo }: { l: ListProject; patch: 
             </Field>
             <Field label="Alt başlık"><input value={l.introSubtitle} onChange={(e) => patch({ introSubtitle: e.target.value })} placeholder={urun ? 'Marka · fiyat · çıkış tarihi' : 'Tarih ya da hafta'} className="st-input" /></Field>
           </Section>
-          {etk ? (
-            <Section title="Filigran" hint={`Hesap: ${l.publisher.name || '—'}${l.publisher.handle ? ` (@${l.publisher.handle})` : ''}`}>
-              <Toggle label="Filigran göster" checked={!!wm} onChange={(on) => patch({ watermark: on ? { text: l.publisher.handle ? `@${l.publisher.handle}` : l.publisher.name, pos: 'sag-ust', opacity: 0.8 } : null })} />
-              {wm ? (
-                <>
-                  <Field label="Metin"><input value={wm.text} onChange={(e) => patch({ watermark: { ...wm, text: e.target.value } })} className="st-input" /></Field>
-                  <Field label="Konum"><Select label="Filigran konumu" value={wm.pos} onChange={(pos) => patch({ watermark: { ...wm, pos } })} options={opt(WM_POSITIONS, (q) => WM_POS_LABEL[q])} /></Field>
-                  <Range label="Görünürlük" text={`%${Math.round(wm.opacity * 100)}`} min={0.3} max={1} step={0.05} value={wm.opacity} onChange={(opacity) => patch({ watermark: { ...wm, opacity } })} />
-                </>
-              ) : null}
-            </Section>
-          ) : (
+          {etk ? null : (
             <>
               <Section title={urun ? 'Bölüm sayısı' : 'Sıra sayısı'}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -834,7 +822,6 @@ export function ListPreviewV2({ l, item, rank, onStep }: { l: ListProject; item:
         {item.change !== 'none' ? <div className="rounded-full bg-white/15 font-bold" style={{ fontSize: u(3.6), marginTop: u(2.5), padding: `${u(0.6)} ${u(3)}` }}>{item.change === 'new' ? 'YENİ' : item.change === 'up' ? '▲ YÜKSELDİ' : item.change === 'down' ? '▼ DÜŞTÜ' : '= AYNI'}</div> : null}
       </div>
       {l.platformLogoUrl && l.logoPlacement === 'kose' ? <img src={l.platformLogoUrl} alt="" className="absolute right-[4%] top-[9%] h-[7%] object-contain" /> : null}
-      {l.watermark ? <span className={cn('absolute font-semibold', l.watermark.pos.includes('ust') ? 'top-[4%]' : 'bottom-[4%]', l.watermark.pos.startsWith('sol') ? 'left-[4%]' : 'right-[4%]')} style={{ opacity: l.watermark.opacity, fontSize: u(3.6) }}>{l.watermark.text}</span> : null}
     </PreviewStage>
   )
 }

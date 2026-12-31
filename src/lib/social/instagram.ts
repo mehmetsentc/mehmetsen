@@ -34,7 +34,6 @@ import { errorLogFields, platformError, PlatformApiError, safeErrorText, socialL
 import type { InstagramPublishTarget } from './accounts/targetTypes'
 import { INVALID_TARGET_ERROR, isUsableInstagramTarget } from './accounts/targetGuards'
 import { withLegacyPublishLock, type LegacyPublishOptions, type LockedPublishResult } from './accounts/legacyLock'
-import { withAccountMark } from './accountWatermark'
 
 /** Legacy (Onyeditivi) path: Instagram API with Facebook Login. */
 const GRAPH_BASE = FACEBOOK_GRAPH_BASE
@@ -553,10 +552,10 @@ export async function publishToInstagram(
   target?: InstagramPublishTarget,
   legacy?: LegacyPublishOptions,
 ): Promise<LockedPublishResult> {
-  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'instagram' }, (p) => publishToInstagramUnlocked(p, target))
+  if (target !== undefined) return publishToInstagramUnlocked(payload, target)
   return withLegacyPublishLock(
     { platform: 'instagram', format: 'post', newsId: payload.newsId, options: legacy },
-    () => withAccountMark(payload, { platform: 'instagram' }, (p) => publishToInstagramUnlocked(p)),
+    () => publishToInstagramUnlocked(payload),
   )
 }
 
@@ -570,9 +569,9 @@ export async function publishInstagramStory(
   target?: InstagramPublishTarget,
   legacy?: LegacyPublishOptions,
 ): Promise<LockedPublishResult> {
-  if (target !== undefined) return withAccountMark(payload, { accountId: target?.accountId, platform: 'instagram' }, (p) => publishInstagramStoryUnlocked(p, target))
+  if (target !== undefined) return publishInstagramStoryUnlocked(payload, target)
   return withLegacyPublishLock(
     { platform: 'instagram', format: 'story', newsId: payload.newsId, options: legacy },
-    () => withAccountMark(payload, { platform: 'instagram' }, (p) => publishInstagramStoryUnlocked(p)),
+    () => publishInstagramStoryUnlocked(payload),
   )
 }

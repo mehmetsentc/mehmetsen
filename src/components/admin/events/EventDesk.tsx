@@ -516,15 +516,13 @@ export function EventDesk() {
   )
 }
 
-/** Video kurulmadan önce: hesap (filigran), başlık, biçim */
+/** Video kurulmadan önce: hesap, başlık, biçim */
 function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { ids: string[]; items: DeskItem[]; citySlug: string | null; cityName: string; rangeTitle: string; onClose: () => void }) {
   const [accounts, setAccounts] = useState<VideoAccount[] | null>(null)
   const [acc, setAcc] = useState<string>('')
   const [title, setTitle] = useState(`${cityName} · ${rangeTitle}`)
   const [sub, setSub] = useState(`${items.length} etkinlik`)
   const [aspect, setAspect] = useState<'9:16' | '4:5' | '1:1' | '16:9'>('9:16')
-  const [wmText, setWmText] = useState('')
-  const [wmPos, setWmPos] = useState<'sag-ust' | 'sol-ust' | 'sag-alt' | 'sol-alt'>('sag-ust')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     void api<{ accounts: VideoAccount[] }>('/api/admin/list-studio/events')
@@ -532,25 +530,18 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
         const sorted = [...r.accounts].sort((a, b) => Number(b.citySlug === citySlug) - Number(a.citySlug === citySlug))
         setAccounts(sorted)
         const first = sorted.find((a) => a.citySlug === citySlug) ?? sorted[0]
-        if (first) {
-          setAcc(first.accountId)
-          setWmText(first.username ? `@${first.username.replace(/^@/, '')}` : first.displayName)
-        }
+        if (first) setAcc(first.accountId)
       })
       .catch((e) => {
         setAccounts([])
         toast.error(e instanceof Error ? e.message : 'Hesaplar alınamadı')
       })
   }, [citySlug])
-  const pick = (a: VideoAccount) => {
-    setAcc(a.accountId)
-    setWmText(a.username ? `@${a.username.replace(/^@/, '')}` : a.displayName)
-  }
   const create = async () => {
     if (!acc) return toast.error('Önce hesap seçin')
     setBusy(true)
     try {
-      const r = await api<{ list: { id: string } }>('/api/admin/list-studio/events', { method: 'POST', body: { eventIds: ids, accountId: acc, introTitle: title, title, introSubtitle: sub, aspect, wmText, wmPos } })
+      const r = await api<{ list: { id: string } }>('/api/admin/list-studio/events', { method: 'POST', body: { eventIds: ids, accountId: acc, introTitle: title, title, introSubtitle: sub, aspect } })
       window.location.href = `/admin/etkinlik-studyosu?liste=${encodeURIComponent(r.list.id)}`
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Video kurulamadı')
@@ -567,7 +558,7 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
           <button type="button" onClick={onClose} className="ml-auto rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Kapat"><X className="h-5 w-5" /></button>
         </div>
         <div className="space-y-2">
-          <div className="text-sm font-extrabold">1 · Hesap <span className="font-normal text-[rgb(var(--color-muted))]">— hesap adı videoya filigran olarak eklenir; kapanış kartında yazılır</span></div>
+          <div className="text-sm font-extrabold">1 · Hesap <span className="font-normal text-[rgb(var(--color-muted))]">— hesap adı yalnız kapanış kartında yazılır; filigran yok</span></div>
           {!accounts ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : !accounts.length ? (
@@ -575,7 +566,7 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {accounts.map((a) => (
-                <button key={a.accountId} type="button" onClick={() => pick(a)} className={cn('flex items-center gap-2 rounded-xl border p-2.5 text-left', acc === a.accountId ? 'border-[rgb(var(--color-border))] ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))]')}>
+                <button key={a.accountId} type="button" onClick={() => setAcc(a.accountId)} className={cn('flex items-center gap-2 rounded-xl border p-2.5 text-left', acc === a.accountId ? 'border-[rgb(var(--color-border))] ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))]')}>
                   {acc === a.accountId ? <Check className="h-4 w-4 text-[rgb(var(--color-text))]" /> : <span className="h-4 w-4" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{a.displayName}</span>
@@ -585,16 +576,6 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
               ))}
             </div>
           )}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <label className="text-[12px] font-semibold">Filigran yazısı
-            <input value={wmText} onChange={(e) => setWmText(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2.5 py-2 text-sm" />
-          </label>
-          <div className="flex flex-wrap items-end gap-1.5">
-            {(['sag-ust', 'sol-ust', 'sag-alt', 'sol-alt'] as const).map((p) => (
-              <button key={p} type="button" onClick={() => setWmPos(p)} className={chipC(wmPos === p)}>{{ 'sag-ust': 'Sağ üst', 'sol-ust': 'Sol üst', 'sag-alt': 'Sağ alt', 'sol-alt': 'Sol alt' }[p]}</button>
-            ))}
-          </div>
         </div>
         <div className="space-y-2">
           <div className="text-sm font-extrabold">2 · Başlık ve biçim</div>

@@ -369,7 +369,7 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
     scenes.push(await outroScene(p, dir))
     const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: await storyAudioOf(p) })
     onStep?.('yükleniyor')
-    const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4', accountMarkMeta('dikey', r.seconds))
+    const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4', accountMarkMeta('dikey'))
     const coverUrl = r.cover ? await uploadPublic(r.cover, jpg, 'image/jpeg').catch(() => null) : null
     return { key, outputUrl, coverUrl, seconds: Math.round(r.seconds * 10) / 10, reused: false, voiceEngine: [...new Set(engines)].join('+') }
   } finally {
