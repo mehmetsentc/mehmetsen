@@ -6,7 +6,7 @@ describe('AI Stüdyo GPU seslendirmesi: Türkçe okunuş', () => {
     const r = withSpokenText('tts', { text: "Dr. Ayşe saat 19.30'da %15 dedi." })
     expect(r.text).toBe("Dr. Ayşe saat 19.30'da %15 dedi.")
     expect(r.spoken).toContain('Doktor')
-    expect(r.spoken).toContain('on dokuz otuz')
+    expect(r.spoken).toContain('akşam saat yedi otuz')
     expect(r.spoken).toContain('yüzde on beş')
   })
   it('film sahneleri ve uzun video parçaları', () => {

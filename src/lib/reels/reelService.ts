@@ -605,7 +605,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}): Pr
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody, facts: extra?.text || null, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: opts.digest ? `${writeTone.script ?? ''} ${DIGEST_HINT}`.trim() : writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
+          { ...(opts.digest ? { call: false } : {}), title: src.headline, sourceTitle: src.sourceTitle, sourceBody, facts: extra?.text || null, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: opts.digest ? `${writeTone.script ?? ''} ${DIGEST_HINT}`.trim() : writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
           { finalRead: true },

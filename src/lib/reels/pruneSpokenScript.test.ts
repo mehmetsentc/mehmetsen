@@ -26,7 +26,7 @@ describe('pruneSpokenScript', () => {
 describe('pruneSpokenScript — plaka ve iç not', () => {
   it('plaka okunmaz', () => {
     expect(pruneSpokenScript('Kazada 16 S 6505 plakalı midibüs ile 16S6332 plakalı servis otobüsü devrildi.')).toBe('Kazada midibüs ile servis otobüsü devrildi.')
-    expect(pruneSpokenScript('34 ABC 123 plakalı araç durduruldu.')).toBe('araç durduruldu.')
+    expect(pruneSpokenScript('34 ABC 123 plakalı araç durduruldu.')).toBe('Araç durduruldu.')
   })
   it('iç not cümlesi atılır', () => {
     expect(pruneSpokenScript('Hasta hastaneye götürüldü. Tahliyenin ayrıntıları kaynak metinde sınırlı.')).toBe('Hasta hastaneye götürüldü.')

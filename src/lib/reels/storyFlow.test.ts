@@ -11,6 +11,8 @@ import { followUpHistoryBlock } from '@/lib/news/storyLinks'
 
 const persona = DEFAULT_PERSONAS[0]!
 const wide = { ...VOICE_OPTIONS_DEFAULT, limit: 1100 }
+/** 1 Oca 2027 talimatı: spor, magazin ve tartışmaya açık konuda soruyla biten metin çağrıyla kapanır */
+const called = (t: string) => `${t} Yorumlarda buluşalım!`
 const DAY = 86_400_000
 const before = (days: number) => followUpHistoryBlock([{ id: 'a', title: "Artuklu'da iki kadına çarpan sürücü, birini bıçakladı", slug: 'a', publishedAt: Date.now() - days * DAY }] as never)
 const say = (script: string) => vi.fn(async (_s: string, _u: string) => JSON.stringify({ style: 'haber', script, hook: 'Eşini öldüren zanlı tutuklandı.' }))
@@ -106,7 +108,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
   })
   it('sekizinci örnek (zam haberi): izleyiciyle konuşan metin değişmez, düz metin düzelttirilir', async () => {
     const good = say(ZAM_GOLD)
-    expect((await directReel(ZAM, persona, good)).voiceText).toBe(ZAM_GOLD)
+    expect((await directReel(ZAM, persona, good)).voiceText).toBe(called(ZAM_GOLD))
     expect(good).toHaveBeenCalledTimes(1)
     const bad = say(ZAM_BAD)
     await directReel(ZAM, persona, bad)
@@ -121,9 +123,8 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
   })
   it('dokuzuncu örnek (deprem bilançosu): doğru metin değişmez; can kaybı varsa bu anlatım kullanılmaz', async () => {
     const good = say(MURADIYE_GOLD)
-    expect((await directReel(MURADIYE, persona, good)).voiceText).toBe(
-      // seslendirmenin kendi kuralları: tek ünlem, noktalı virgül yok
-      MURADIYE_GOLD.replace('ya da yıkık!', 'ya da yıkık.').replace('ekip;', 'ekip,'))
+    // rakamlar okununca 860'ı aşar (1 Oca 2027 standardı sesteki uzunluğa bakar); geniş sınırda metin değişmez, noktalı virgül yok
+    expect((await directReel({ ...MURADIYE, voice: wide }, persona, good)).voiceText).toBe(MURADIYE_GOLD.replace('ekip;', 'ekip,'))
     expect(good).toHaveBeenCalledTimes(1)
     const bad = say(MURADIYE_BAD)
     await directReel(MURADIYE, persona, bad)
@@ -137,7 +138,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
   })
   it('onuncu örnek (siyasi konuşma): doğru metin değişmez, «söyledi, belirtti» dizisi düzelttirilir', async () => {
     const good = say(IZMIR_GOLD)
-    expect((await directReel(IZMIR, persona, good)).voiceText).toBe(IZMIR_GOLD)
+    expect((await directReel(IZMIR, persona, good)).voiceText).toBe(called(IZMIR_GOLD))
     expect(good).toHaveBeenCalledTimes(1)
     const bad = say(IZMIR_BAD)
     await directReel(IZMIR, persona, bad)
@@ -176,7 +177,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
     const good = say(KULUPLER_GOLD)
     const out = (await directReel(KULUPLER, persona, good)).voiceText
     expect(good).toHaveBeenCalledTimes(1)
-    expect(out.replace(/["“”]/g, '')).toBe(KULUPLER_GOLD.replace(/["“”]/g, ''))
+    expect(out.replace(/["“”]/g, '')).toBe(called(KULUPLER_GOLD).replace(/["“”]/g, ''))
     const bad = say(KULUPLER_BAD)
     await directReel(KULUPLER, persona, bad)
     expect(bad).toHaveBeenCalledTimes(2)
@@ -186,7 +187,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
     // başlık konuşanın adıyla değil sözüyle kurulsa da konuşma haberidir
     expect(flowKind({ ...KIRSEHIR, title: "Özel'e göre Yeni Parti keyiften değil, zorunluluktan kuruldu" })).toBe('speech')
     const good = say(KIRSEHIR_GOLD)
-    expect((await directReel(KIRSEHIR, persona, good)).voiceText).toBe(KIRSEHIR_GOLD)
+    expect((await directReel(KIRSEHIR, persona, good)).voiceText).toBe(called(KIRSEHIR_GOLD))
     expect(good).toHaveBeenCalledTimes(1)
     const bad = say(KIRSEHIR_BAD)
     await directReel(KIRSEHIR, persona, bad)
@@ -208,7 +209,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
       const story = { ...BODRUM, categoryId }
       expect(flowKind(story), categoryId).toBe('travel')
       const good = say(BODRUM_GOLD)
-      expect((await directReel(story, persona, good)).voiceText).toBe(BODRUM_GOLD)
+      expect((await directReel(story, persona, good)).voiceText).toBe(categoryId === 'ekonomi' ? called(BODRUM_GOLD) : BODRUM_GOLD)
       expect(good).toHaveBeenCalledTimes(1)
       const bad = say(BODRUM_BAD)
       await directReel(story, persona, bad)
@@ -236,7 +237,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
       const story = { ...TORINO, categoryId }
       expect(flowKind(story), categoryId).toBe('medical')
       const good = say(TORINO_GOLD)
-      expect((await directReel(story, persona, good)).voiceText).toBe(TORINO_GOLD)
+      expect((await directReel(story, persona, good)).voiceText).toBe(categoryId === 'teknoloji' ? called(TORINO_GOLD) : TORINO_GOLD)
       expect(good).toHaveBeenCalledTimes(1)
       const bad = say(TORINO_BAD)
       await directReel(story, persona, bad)
@@ -250,7 +251,7 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
       const story = { ...ERBAKAN, categoryId }
       expect(flowKind(story), categoryId).toBe('speech')
       const good = say(ERBAKAN_GOLD)
-      expect((await directReel(story, persona, good)).voiceText).toBe(ERBAKAN_GOLD.replace(';', ','))
+      expect((await directReel(story, persona, good)).voiceText).toBe(called(ERBAKAN_GOLD.replace(';', ',')))
       expect(good).toHaveBeenCalledTimes(1)
       const bad = say(ERBAKAN_BAD)
       await directReel(story, persona, bad)
@@ -262,8 +263,8 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
       const story = { ...YAKUT, categoryId }
       expect(flowKind(story), categoryId).toBe('human')
       const good = say(YAKUT_GOLD)
-      // metinde tek ünlem kalır; noktalı virgül ses için virgül olur
-      expect((await directReel(story, persona, good)).voiceText, categoryId).toBe(YAKUT_GOLD.replace(';', ',').replace(/!$/, '.'))
+      // noktalı virgül ses için virgül olur
+      expect((await directReel(story, persona, good)).voiceText, categoryId).toBe(YAKUT_GOLD.replace(';', ','))
       expect(good).toHaveBeenCalledTimes(1)
       const bad = say(YAKUT_BAD)
       await directReel(story, persona, bad)

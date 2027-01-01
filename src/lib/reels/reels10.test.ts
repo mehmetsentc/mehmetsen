@@ -14,10 +14,10 @@ describe('REELS-10 Turkish text for TTS', () => {
     expect(ordinalToTurkish(15)).toBe('on beşinci')
   })
   it('clock times never become «nokta»', () => {
-    expect(s('Toplantı saat 19.20\'de başlayacak.')).toBe('Toplantı saat on dokuz yirmide başlayacak.')
-    expect(s('Maç 21:45\'te.')).toBe('Maç yirmi bir kırk beşte.')
-    expect(s('Saat 09.00 itibarıyla kapandı.')).toBe('Saat dokuz itibarıyla kapandı.')
-    expect(s('Saat 08.05\'te')).toBe('Saat sekiz sıfır beşte.')
+    expect(s('Toplantı saat 19.20\'de başlayacak.')).toBe('Toplantı akşam saat yedi yirmide başlayacak.')
+    expect(s('Maç 21:45\'te.')).toBe('Maç akşam saat dokuz kırk beşte.')
+    expect(s('Saat 09.00 itibarıyla kapandı.')).toBe('Sabah saat dokuz itibarıyla kapandı.')
+    expect(s('Saat 08.05\'te')).toBe('Sabah saat sekiz sıfır beşte.')
   })
   it('dates, percent, money, decimals, thousands', () => {
     expect(s('21.10.2026 tarihinde')).toBe('yirmi bir Ekim iki bin yirmi altı tarihinde.')

@@ -15,7 +15,12 @@ import { spokenSourceText } from '@/lib/reels/newsBodyPlain'
 import { structureForNews, toneForNews } from '@/lib/reels/voiceTones'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { VOICE_OPTIONS_DEFAULT, detectVoiceCategory } from '@/lib/reels/voiceEditor/options'
-import { voiceEditorBase, voiceEditorBrief } from '@/lib/reels/voiceEditor/prompt'
+import { voiceEditorBase, voiceEditorBrief, voiceStandard } from '@/lib/reels/voiceEditor/prompt'
+import { sanitizeVoiceScript, toneSafe, withoutCall } from '@/lib/reels/voiceEditor/guard'
+import { hasLoss } from '@/lib/reels/storyFlow'
+
+/** Ölüm, ölümlü kaza, cenaze: ünlem ve çağrı okunmaz */
+const isFatal = (i: VideoScriptInput): boolean => i.categoryId === 'vefat' || hasLoss({ title: i.title, summary: i.spot || i.summary || '', categoryId: i.categoryId ?? '' })
 
 /** Reels ile aynı kurallar: kategoriye göre anlatım, sunucu dili, kulak için yazım. */
 export function newsVoiceRules(input: VideoScriptInput, limit = VOICE_OPTIONS_DEFAULT.limit): string {
@@ -30,11 +35,12 @@ export function newsVoiceRules(input: VideoScriptInput, limit = VOICE_OPTIONS_DE
     ROLE_FIDELITY_RULES,
     SPOKEN_SCRIPT_RULES,
     'KAYNAK: yalnız verilen haber. Haberde olmayan bilgi, uzman görüşü, etki ya da arka plan ekleme. Haber kısaysa metin de hedef süreden kısa olur; süre doldurmak için tekrar etme. Takip et, beğen, detaylar sitede gibi çağrı yazma.',
+    voiceStandard({ limit, fatal: isFatal(input), call: false }),
   ].join('\n\n')
 }
 
 const articleOf = (i: VideoScriptInput) => [i.title, i.spot, i.summary, i.content ? spokenSourceText(i.content) : ''].filter(Boolean).join('\n')
-const spoken = (t: string | undefined, i: VideoScriptInput) => (t ? rightVictim(tidyScriptPunctuation(pruneSpokenScript(t, articleOf(i))), articleOf(i), i.title) : (t ?? ''))
+const spoken = (t: string | undefined, i: VideoScriptInput) => (t ? toneSafe(rightVictim(tidyScriptPunctuation(pruneSpokenScript(withoutCall(sanitizeVoiceScript(t)), articleOf(i))), articleOf(i), i.title), isFatal(i)) : (t ?? ''))
 /** Son okuma: metinler haberle karşılaştırılır */
 const proofread = async <T extends Record<string, unknown>>(fields: T, i: VideoScriptInput): Promise<T> => (await finalRead(fields, articleOf(i), finalReadAsk('video_script_final_read'), { spoken: true })).fields
 

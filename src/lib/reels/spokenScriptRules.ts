@@ -2,6 +2,7 @@ import { mendSentences } from '@/lib/text/brokenSentence'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { isSourceNote } from '@/lib/ai/editorial/newsPresentation'
 import { isRelation, personRoles, roleFor } from './personRole'
+import { dropPlates } from './ttsNormalize'
 
 /**
  * Seslendirme metni yazım kuralları — yapay zekâ sesiyle (Google / Gemini / Trendyol-TTS)
@@ -17,7 +18,7 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - NOKTA = tam durak, inen ton. Her cümlede bir ana bilgi; çoğunlukla 8-22 kelime. 25 kelimeyi aşan cümleyi ikiye böl.
 - VİRGÜL = kısa nefes. Yer ve zaman öbeğinden sonra, uzun özneden sonra ve sıralamada koy ("Yatağan ilçesinde, sabah saatlerinde, ekipler adrese ulaştı."). Bir cümlede en fazla 3 virgül. Tek kelimelik özne ile yüklemi virgülle ayırma; anlamı bölen yere virgül koyma.
 - ÜNLEM: dinleyeni yakalayan giriş cümlesinde ve haberin dönüm noktasında kullanılabilir ("Enkaz altında zamana karşı yarış başladı!", "Ancak canlı yayında işler karıştı!"); metinde EN FAZLA 3. Ölüm, çocuk, hastalık gibi ağır haberde ünlem YOK. Arka arkaya ünlem (!!) yok.
-- SORU İŞARETİ yalnızca gerçek soruda (ton yükselir). Üç nokta yalnızca bilinçli bir bekleme için, metinde en fazla bir kez.
+- SORU İŞARETİ yalnızca gerçek soruda (ton yükselir). Üç nokta yalnızca bilinçli bir bekleme için, haberin kırılma noktasından hemen önce; metinde en fazla iki kez.
 - İki nokta, noktalı virgül, tire, parantez, eğik çizgi, tırnak, madde işareti, emoji ve BÜYÜK HARFLE vurgu YOK: ses bunları ya harf harf okur ya da yanlış yerde durur. Gerekirse iki cümle yaz.
 - SÖZÜN SAHİBİ: tırnak seste duyulmaz, bu yüzden kişinin sözünü tırnağını silip olduğu gibi bırakma. Dolaylı aktar ve üçüncü kişiye çevir: "Benimle uğraşanlar hayatını kaybediyor" sözü "Kendisiyle uğraşanların hayatını kaybettiğini öne sürdü" olur ("ben, bana, benim, bizim" kalmaz). Doğrudan söz ancak kısa ve çarpıcıysa, metinde en fazla bir kez, sahibi önde ve "dedi" ile: "Oktar, bana vız geldi, tırıs gitti dedi." Sunucu birinci kişiyle konuşmaz.
 - Kısaltmayı aç: Doktor, Profesör, Mahallesi, Caddesi, ve benzeri. Okunuşu yerleşik kurum adları (CHP, AFAD, TBMM) kalabilir.
@@ -170,7 +171,7 @@ export function pruneSpokenScript(text: string, source = ''): string {
   // «Seyithan Ç.» → «Seyithan» (soyadı yalnız baş harfle verilmiş ad)
   t = t.replace(/(\p{Lu}\p{Ll}{2,}) ([A-ZÇĞİÖŞÜ])\.(?=\s+\p{Ll}|,)/gu, '$1')
   // plaka okunmaz: «16 S 6505 plakalı midibüs» → «midibüs»
-  t = t.replace(/(?<![\p{L}\d])\d{2} ?[A-ZÇĞİÖŞÜ]{1,3} ?\d{2,5} plakalı /gu, '')
+  t = dropPlates(t)
   // «bilgi yok» cümlesinden yalnız ilki; yazım sürecine ait iç not («kaynak metinde sınırlı») atılır
   let seen = false
   t = maskInnerDots(t).replace(/[^.!?]+[.!?]+(?=\s|$)/g, (sent) => {

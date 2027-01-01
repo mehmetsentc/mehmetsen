@@ -34,9 +34,9 @@ const CASES: Record<string, Array<[string, string]>> = {
     ['Hava -12°C olacak.', 'Hava eksi on iki derece olacak.'],
   ],
   'saat, aralık, kesir': [
-    ["Saat 10.30'da başladı.", 'Saat on otuzda başladı.'],
+    ["Saat 10.30'da başladı.", 'Sabah saat on otuzda başladı.'],
     ['Saat 10.30-12.00 arasında', 'Saat on otuz ile on iki arasında.'],
-    ["Saat 00.30'da", 'Saat sıfır sıfır otuzda.'],
+    ["Saat 00.30'da", 'Gece saat on iki otuzda.'],
     ['2025-2026 sezonu', 'iki bin yirmi beş iki bin yirmi altı sezonu.'],
     ['%5-10', 'yüzde beş ila on.'],
     ["3/4'ü tamamlandı", 'dörtte üçü tamamlandı.'],

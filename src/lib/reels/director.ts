@@ -31,7 +31,8 @@ import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, VOICE_STYLES, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
-import { HOOK_SYSTEM, HOOK_TARGET, SOCIAL, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { HOOK_SYSTEM, HOOK_TARGET, SOCIAL, voiceEditorBase, voiceEditorBrief, voiceStandard } from './voiceEditor/prompt'
+import { CALL, closeWithCall, overLimit, retryForLimit, sanitizeVoiceScript, spokenLength, toneSafe, withoutCall } from './voiceEditor/guard'
 import { factProblem } from './voiceEditor/claims'
 import { wrongSpeaker } from './speakerMix'
 import { dropRetoldOpening, flowFix, flowFlaws, flowHistory, flowKind, flowLead, flowSystem, dropEchoClosing, guardedFlaws, hasLoss, isFire, isStoryFlow, oldHistory } from './storyFlow'
@@ -64,6 +65,8 @@ export type DirectorInput = {
   voice?: VoiceEditorOptions
   /** «Otomatik algıla» dışındaki ya da önceden bulunan üslup kategorisi */
   voiceCategory?: VoiceCategoryId
+  /** «Yorumlarda buluşalım!» kapanışı: toplu videoda haber arasında çağrı okunmasın diye false verilir */
+  call?: boolean
   /** Metin işlemi (daha kısa, daha doğal…): editörün ekrandaki metni üzerinde çalışır. */
   action?: { id: Exclude<VoiceActionId, 'yeniden'>; text: string } | null
 }
@@ -74,8 +77,9 @@ export type DirectorInput = {
  * room for the story video's own sound and the end card.
  */
 export const NEWS_SCRIPT_MIN = 300
-export const NEWS_SCRIPT_TARGET_MIN = 640
-export const NEWS_SCRIPT_TARGET_MAX = 820
+/** İdeal aralık: kullanıcının 1 Oca 2027 talimatı (550-780). Rakamlar seste uzadığı için üst sınırın altında pay kalır. */
+export const NEWS_SCRIPT_TARGET_MIN = 550
+export const NEWS_SCRIPT_TARGET_MAX = 780
 export const NEWS_SCRIPT_MAX = VOICE_LIMIT_DEFAULT
 /** Body text sent to the editor (characters). */
 export const NEWS_BODY_MAX = 3500
@@ -602,8 +606,9 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
   const flow = !oneSentence && isStoryFlow(i)
   // Örneği olmayan türlerde de yazım talimatı akan anlatımdır; odak, geçmiş ve denetim eskisi gibi kalır
   const fluent = !oneSentence && flowKind(i) !== null
+  const standard = oneSentence ? '' : `\n\n${voiceStandard({ limit: voice.limit, lo: target.lo, hi: target.hi, fatal: fatalStory(i), call: callsViewer(i) })}`
   return {
-    system: fluent ? flowSystem({ kind: flowKind(i) ?? 'incident', fire: isFire(i), limit: voice.limit, lo: target.lo, hi: target.hi, persona, social: voice.socialSafe ? SOCIAL : '', style: VOICE_STYLES[voice.style].label, toneHint: i.toneHint, structure: i.structure, linked: !flow && !!i.history?.trim(), loss: hasLoss(i) }) :
+    system: (fluent ? flowSystem({ kind: flowKind(i) ?? 'incident', fire: isFire(i), limit: voice.limit, lo: target.lo, hi: target.hi, persona, social: voice.socialSafe ? SOCIAL : '', style: VOICE_STYLES[voice.style].label, toneHint: i.toneHint, structure: i.structure, linked: !flow && !!i.history?.trim(), loss: hasLoss(i) }) :
       // NAHABER VOICE EDITOR: bütün editörlerin ve sağlayıcıların ortak temel promptu
       voiceEditorBase(oneSentence ? 120 : voice.limit) + '\n\n' +
       (oneSentence ? '' : EAR_CORE_RULES + CLAIM_RULE + LEAD_TASTE_RULE) +
@@ -630,7 +635,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i), voiceRouteOf(i))}`) +
       (oneSentence
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
-        : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}'),
+        : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}')) + standard,
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (oneSentence ? '' : flow ? (voiceFocus(i) ? `\nHABERİN ODAĞI (giriş bundan söz eder): ${voiceFocus(i)!.slice(0, 350)}` : '') : focusLine(i)) +
@@ -643,6 +648,25 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       // Son okunan istek: onlarca kural arasında kanca atlanıyordu (canlı deneme, 24 Ara 2026)
       (oneSentence || fluent || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
   }
+}
+
+/** Vefat, ölümlü kaza ve cenaze haberi: ünlem, soru ve çağrı hiçbir yolda okunmaz */
+const fatalStory = (i: DirectorInput, script = ''): boolean =>
+  hasLoss(i) || voiceCategoryOf(i) === 'vefat' || (!!script && hasLoss({ ...i, title: '', summary: sentencesOf(script).slice(0, 2).join(' ') }))
+/** Spor, magazin ve tartışmaya açık konular */
+const DEBATE: ReadonlySet<VoiceCategoryId> = new Set<VoiceCategoryId>(['spor', 'futbol', 'oyun', 'magazin', 'ekonomi', 'siyaset', 'gundem', 'yasam', 'teknoloji', 'otomobil'])
+const callsViewer = (i: DirectorInput): boolean =>
+  i.call !== false && !fatalStory(i) && !voiceRouteOf(i).grave && classifySensitivity({ title: i.title, summary: i.summary }).level < 2 && (['sport', 'show', 'pocket'].includes(flowKind(i) ?? '') || DEBATE.has(voiceCategoryOf(i)))
+
+/** Sınırı SESTEKİ uzunlukla uygular: «1.325.750 lira» ekranda kısa, okunurken uzundur. */
+function fitVoice(text: string, max: number, title: string): string {
+  let out = shortenToLimit(text, max, title)
+  let room = max
+  for (let k = 0; k < 6 && overLimit(out, max); k++) {
+    room = Math.max(60, Math.min(room - 1, out.length - (spokenLength(out) - max)))
+    out = shortenToLimit(text, room, title)
+  }
+  return out
 }
 
 /** VOICE DIRECTOR profili: editörün seçimi, yoksa haberden bulunan */
@@ -677,6 +701,24 @@ export function spokenForm(script: string): string {
  * başkasının sözü yüklenmez. Editörün kendi metnini işlediği «voiceAction» yolunda son okuma yapılmaz.
  */
 export async function directReel(
+  i: DirectorInput,
+  persona: ReelPersona,
+  llm: ((system: string, user: string) => Promise<string>) | null,
+  opts: { oneSentence?: boolean; finalRead?: boolean } = {},
+): Promise<DirectorResult> {
+  const r = await readReel(i, persona, llm, opts)
+  if (opts.oneSentence) return r
+  // KORUMA KATMANI (1 Oca 2027): hangi yoldan gelirse gelsin son metin; önce ton, sonra sınır, en son kapanış çağrısı
+  const limit = (i.voice ?? VOICE_OPTIONS_DEFAULT).limit
+  const fatal = fatalStory(i, r.voiceText)
+  const text = fitVoice(toneSafe(withoutCall(r.voiceText), fatal), limit, i.title)
+  // Editörün işlediği metinde çağrı zaten varsa korunur
+  const call = r.source === 'ai' && !fatal && (callsViewer(i) || (i.call !== false && !!i.action?.text.includes(CALL)))
+  const voiceText = call ? closeWithCall(text, limit) : text
+  return voiceText === r.voiceText ? r : { ...r, voiceText }
+}
+
+async function readReel(
   i: DirectorInput,
   persona: ReelPersona,
   llm: ((system: string, user: string) => Promise<string>) | null,
@@ -730,7 +772,8 @@ async function writeReel(
   const grave = !hopeful(i) && (classifySensitivity({ title: i.title, summary: i.summary }).level >= 2 || voiceCategoryOf(i) === 'vefat')
   // YAYIN DİLİ + SES TEMİZLİĞİ: yalnız AI'ın / kuralın yazdığı metne (kullanıcının metni bu işlevden hiç geçmez)
   const polish = (t: string): string => {
-    let x = reportedToThirdPerson(voice.socialSafe ? softenVoiceLanguage(t) : t)
+    const raw = withoutCall(sanitizeVoiceScript(t))
+    let x = reportedToThirdPerson(voice.socialSafe ? softenVoiceLanguage(raw) : raw)
     if (voice.ttsReady) x = measuredPunctuation(cleanForVoice(x), grave)
     return x
   }
@@ -749,7 +792,7 @@ async function writeReel(
   // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
   const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit
   const target = actionTarget(i, scriptTarget(i, limit))
-  type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[]; hooked?: boolean }
+  type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[]; hooked?: boolean; /** sınırı aşan, kısaltılmamış özgün metin */ long?: string }
   const oursText = storyBody(i)
   const focused = !one && !!voiceFocus(i)
   /** İLK 3 SANİYE: geçerli kancayı metnin başına koyar; kısa değilse, uydurma sayı taşıyorsa ya da odağı söylemiyorsa null. */
@@ -788,7 +831,9 @@ async function writeReel(
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
     const roles = guardGoals(guardRoles(one ? polish(raw0) : dropLoadedWords(dropHollowClosing(polish(raw0), source), `${source} ${i.sourceBody ?? ''}`), source).text, `${i.sourceBody ?? ''}\n${i.body ?? ''}`).text
-    const plain = one ? roles : shortenToLimit(keepRest(fluent ? dropEchoClosing(sentencesOf(roles)).join(' ') : roles), max, i.title)
+    const whole = one ? roles : keepRest(fluent ? dropEchoClosing(sentencesOf(roles)).join(' ') : roles)
+    const long = !one && overLimit(whole, limit) ? { long: whole } : {}
+    const plain = one ? whole : fitVoice(whole, max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
     const weak = !one && !flow && voice.strongLead && ((!fluent && slowLead(first)) || halfVerdict(first, `${source} ${i.sourceBody ?? ''}`) || opensWithOldDate(first, i.sourceTitle || i.title) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
@@ -803,12 +848,13 @@ async function writeReel(
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
     const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : ownerlessLead(opening[0] ?? '') ? 'lead_ownerless' : missesDemand(opening.slice(0, 2).join(' '), i.sourceTitle, allText(i)) ? 'lead_misses_demand' : offSource ? 'lead_off_source' : onSource ? null : late
-    if (flow) return { style: ['general', 'pocket', 'travel', 'medical', 'human'].includes(flowKind(i) ?? '') ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
+    if (flow) return { style: ['general', 'pocket', 'travel', 'medical', 'human'].includes(flowKind(i) ?? '') ? ruleStyle : 'haber', script, ...long, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
     const slow = fluent ? guardedFlaws(script, i).filter((f) => !lead || !f.startsWith('flow_open')) : !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
       script,
       problem: problemOf(script),
+      ...long,
       ...(hooked ? { hooked: true } : {}),
       flaws: one ? [] : [...(lead ? [lead] : []), ...slow, ...(fluent ? fluentFlaws(script, placeNames(i.place, i.title, i.summary), i) : scriptFlaws(script, placeNames(i.place, i.title, i.summary)))],
     }
@@ -847,7 +893,7 @@ async function writeReel(
     return rest.length < ss.length && rest.length >= 3 && !problemOf(rest.join(' ')) ? rest.join(' ') : script
   }
   // DENETLE → DÜZELTTİR (22 Ara 2026: en çok BİR ek AI çağrısı). Yerelde düzelen kusur için (yinelenen
-  // cümle, uydurma sayılı ara cümle, sınır aşımı) AI'a gidilmez; yalnız metin kullanılamıyorsa, giriş
+  // cümle, uydurma sayılı ara cümle) AI'a gidilmez; yalnız metin sınırı aşıyorsa, kullanılamıyorsa, giriş
   // haberi sunmuyorsa ya da iki ve daha çok anlatım kusuru varsa bir düzeltme istenir.
   const salvage = (d: Draft): { script: string; bad: string } | null => {
     const bad = d.problem ? /^(?:number_not_in_source|old_number_as_new):(\d+)$/.exec(d.problem)?.[1] : undefined
@@ -859,19 +905,21 @@ async function writeReel(
   const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
   const weakHook = !one && voice.strongLead && best.flaws.some((f) => HOOK_FLAW.test(f))
   const leadFlaw = askable.some((f) => !HOOK_FLAW.test(f) && !(weakHook && /^(?:noplace|flow_(?:said|close|choppy))/.test(f)) && /^(?:lead_|flow_|noplace|barelead|placelead|glued|person)/.test(f))
-  if ((best.problem && (!salvage(best) || (flow && leadFlaw))) || (!best.problem && (leadFlaw || (!weakHook && askable.length >= 2)))) {
+  // SINIR (1 Oca 2027): sınırı aşan metin önce yazara kısalttırılır; yine aşarsa cümle çıkarılır
+  const rewrite = !!best.long
+  if (rewrite || (best.problem && (!salvage(best) || (flow && leadFlaw))) || (!best.problem && (leadFlaw || (!weakHook && askable.length >= 2)))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
     try {
-      const ask = `${p.user}\n\n${best.script ? `ÖNCEKİ METNİN: ${best.script}\n\n` : ''}DÜZELT:\n${issues.slice(0, 5).map((c) => `- ${fixFor(c, target)}`).join('\n')}\nMetnin tamamını yeniden yaz; aynı JSON biçiminde yanıt ver.`
+      const ask = `${p.user}\n\n${best.script ? `ÖNCEKİ METNİN: ${best.long ?? best.script}\n\n` : ''}DÜZELT:\n${best.long ? `- ${retryForLimit(limit)}\n` : ''}${issues.slice(0, 5).map((c) => `- ${fixFor(c, target)}`).join('\n')}\nMetnin tamamını yeniden yaz; aynı JSON biçiminde yanıt ver.`
       const next = read(await llm(p.system, ask))
-      const rank = (d: Draft) => (d.problem ? 100 : 0) + d.flaws.length
+      const rank = (d: Draft) => (d.problem ? 100 : 0) + d.flaws.length + (d.long ? 1 : 0)
       if (next.script && rank(next) <= rank(best)) best = next
     } catch {
       // ilk metin kalır
     }
   }
   // Giriş ilk 3 saniyede yakalamıyorsa metin baştan yazdırılmaz: kısa bir çağrıyla yalnız kanca istenir
-  if (!one && voice.strongLead && !best.problem && best.flaws.some((f) => HOOK_FLAW.test(f))) {
+  if (!one && !rewrite && voice.strongLead && !best.problem && best.flaws.some((f) => HOOK_FLAW.test(f))) {
     try {
       const raw = await llm(HOOK_SYSTEM, `Kategori: ${i.categoryLabel}\nBaşlık: ${i.title}${focusLine(i)}\nSESLENDİRME METNİ: ${best.script}`)
       const list = (JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { hooks?: unknown }).hooks
@@ -904,7 +952,8 @@ export function sentencesOf(text: string): string[] {
     .reduce<string[]>((acc, x) => {
       const prev = acc[acc.length - 1]
       // «"… bırakmayız." sözlerinin tehdit olduğunu söyledi»: tırnaktan sonra küçük harfle süren cümle bölünmez
-      if (prev && /[.!?…]["'»”’]$/u.test(prev) && /^\p{Ll}/u.test(x)) acc[acc.length - 1] = `${prev} ${x}`
+      // «Kapıyı açtı... ve çocuğu buldu»: es veren üç nokta cümleyi bitirmez
+      if (prev && /(?:[.!?…]["'»”’]|…|\.{3})$/u.test(prev) && /^\p{Ll}/u.test(x)) acc[acc.length - 1] = `${prev} ${x}`
       else if (prev && /(?<!\p{L})\p{Lu}\.$/u.test(prev) && !/^["'“«]?\p{Lu}/u.test(x)) acc[acc.length - 1] = `${prev} ${x}`
       else acc.push(x)
       return acc

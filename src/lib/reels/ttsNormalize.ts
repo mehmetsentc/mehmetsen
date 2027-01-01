@@ -142,7 +142,11 @@ const FOREIGN_ACRONYMS: Record<string, string> = {
   NYPD: 'En Way Pi Di', BBCNEWS: 'Bi Bi Si Niyuz', CEO: 'Si İ O', SUV: 'Es Yu Vi',
 }
 
+/** Kullanıcının istediği ayrık okunuş (1 Oca 2027 talimatı): bu üçü bitişik yazılınca sözcük gibi duyuluyor. */
+const SAY_SPACED: Record<string, string> = { DNA: 'De Ne A', AVM: 'A Ve Me', TV: 'Ti Vi' }
+
 export function acronym(w: string): string {
+  if (SAY_SPACED[w]) return SAY_SPACED[w]!
   const foreign = FOREIGN_ACRONYMS[w]
   if (foreign) return foreign
   if (READ_AS_WORD.has(w)) return w.charAt(0) + w.slice(1).toLocaleLowerCase('tr-TR')
@@ -217,6 +221,31 @@ const ABBREVIATIONS: Array<[RegExp, string]> = [
   [/\bNo\s*:\s*/g, 'numara '],
   [/\bAK Parti\b/g, 'Ak Parti'],
 ]
+
+/** İyelikle biten kurum adına ek: «Kurumu» + «ya» → «Kurumuna», «Şirketi» + «nin» → «Şirketinin». */
+function possessiveSuffix(stem: string, suf: string | undefined): string | null {
+  if (!suf) return stem
+  const s = suf.toLocaleLowerCase('tr-TR')
+  if (/^y?l[ae]$/.test(s)) return attachSuffix(stem, 'yla')
+  const core = /^(?:[yn]?([ae])|[yn]?([ıiuü])|n?([ıiuü]n)|n?([dt][ae]n?(?:ki)?))$/u.exec(s)
+  const tail = core?.slice(1).find(Boolean)
+  return tail ? attachSuffix(`${stem}n`, tail) : null
+}
+const ROLE_BEFORE = '(?:[Şş]üpheli|[Ss]ürücü|[Ss]anık|[Zz]anlı|[Mm]ağdur|[Yy]aralı|[Tt]utuklu|[Öö]ğrenci|[Kk]adın|[Çç]ocuk|[Yy]olcu)'
+/** Açık adıyla okunan kısaltmalar. «Şüpheli A.Ş.» kişidir, «Enerjisa A.Ş.» şirkettir. */
+function spokenInstitutions(text: string): string {
+  return text
+    .replace(/(?<!\p{L})SGK(?:'(\p{L}+))?(?!\p{L})/gu, (m, suf?: string) => possessiveSuffix('Sosyal Güvenlik Kurumu', suf) ?? m)
+    .replace(new RegExp(`(?<=\\p{Lu}[\\p{L}]*\\s)(?<!${ROLE_BEFORE}\\s)A\\.\\s?Ş(?:\\.(?:'(\\p{L}+))?|(?!\\p{L}))`, 'gu'), (m, suf: string | undefined, at: number, all: string) => {
+      const say = possessiveSuffix('Anonim Şirketi', suf)
+      if (!say) return m
+      // «… A.Ş. Genel Müdürü» ve cümle sonu: nokta kısaltmanındır, yalnız metnin sonunda cümleyi de bitirir
+      return !suf && /^\s*$/.test(all.slice(at + m.length)) ? `${say}.` : say
+    })
+    .replace(/(?<!\p{L})A[Ll][Oo] (\d{2,4})(?:'(\p{L}+))?(?!\d)/gu, (_m, n: string, suf?: string) => `Alo ${titled(attachSuffix(numberToTurkish(Number(n)), suf))}`)
+    .replace(/(?<!\p{L})(\p{Lu}\p{Ll}+)-(\d{1,3})(?![\d\p{L}.,:-])/gu, (_m, w: string, n: string) => `${w} ${titled(numberToTurkish(Number(n)))}`)
+}
+const titled = (t: string): string => t.split(' ').map((w) => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ')
 
 /** «19.20'de» → «on dokuz yirmide», «saat 09.00» → «saat dokuz». */
 function sayTime(h: string, m: string): string {
@@ -385,11 +414,59 @@ export function expandFirstParty(text: string, every = false): string {
 }
 
 /**
+ * PLAKA OKUNMAZ: «34 GAR 334 plakalı otomobil» → «otomobil». Plakanın kendisi özne ya da nesneyse «araç» denir.
+ * «12 CHP 45 MHP milletvekili» ve «25 TIR 300 ton» plaka değildir.
+ */
+const PLATE = String.raw`(?:0[1-9]|[1-7]\d|8[01]) ?(?:[A-Z] ?\d{4,5}|[A-Z]{2} ?\d{3,4}|[A-Z]{3} ?\d{2,3})(?!\d|[.,]\d)`
+const NOT_PLATE = new Set(['TIR', 'TL', 'KM', 'KG', 'CM', 'MM', 'USD', 'EUR', 'GB', 'MB', 'TB', 'KW', 'MW', 'GW'])
+const VEHICLE = { gen: 'aracın', dat: 'araca', acc: 'aracı', loc: 'araçta', abl: 'araçtan' } as const
+export function dropPlates(text: string): string {
+  const real = (plate: string) => {
+    const letters = /[A-Z]+/.exec(plate)![0]
+    return !NOT_PLATE.has(letters) && !TR_ACRONYMS.has(letters)
+  }
+  const up = (s: string) => s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1)
+  const opens = (at: number, all: string) => /(?:^|[.!?…]\s*)$/u.test(all.slice(0, at))
+  return text
+    .replace(new RegExp(String.raw`(?<![\p{L}\d])(?:${PLATE}(?:,| ve)? ?)+plakalı (\p{L})`, 'gu'), (_m, c: string, at: number, all: string) => (opens(at, all) ? up(c) : c))
+    .replace(new RegExp(String.raw`(?<!\p{L})[Pp]lakası (?:${PLATE}) olan (\p{L})`, 'gu'), (_m, c: string, at: number, all: string) => (opens(at, all) ? up(c) : c))
+    .replace(new RegExp(String.raw`\s*\(\s*${PLATE}\s*\)`, 'gu'), (m) => (real(m) ? '' : m))
+    .replace(new RegExp(String.raw`(?<![\p{L}\d.,])(${PLATE})(?:['’](\p{L}+))?`, 'gu'), (m, plate: string, suf: string | undefined, at: number, all: string) => {
+      if (!real(plate)) return m
+      const s = (suf ?? '').toLocaleLowerCase('tr-TR')
+      const word = !s ? 'araç' : /^n?[ıiuü]n$/u.test(s) ? VEHICLE.gen : /^y?[ae]$/u.test(s) ? VEHICLE.dat : /^y?[ıiuü]$/u.test(s) ? VEHICLE.acc : /^[dt][ae]$/u.test(s) ? VEHICLE.loc : /^[dt][ae]n$/u.test(s) ? VEHICLE.abl : null
+      return word ? (opens(at, all) ? up(word) : word) : m
+    })
+}
+
+const DAY_WORD = /gece|sabah|şafak|imsak|sahur|öğle|ikindi|akşam/iu
+const dayPart = (h: number): string => (h < 5 || h >= 22 ? 'gece' : h < 12 ? 'sabah' : h < 14 ? 'öğle' : h < 17 ? 'öğleden sonra' : 'akşam')
+/**
+ * GÜNÜN BÖLÜMÜ (1 Oca 2027 talimatı): «saat 17.00'de» → «akşam saat 17.00'de» (seste «akşam saat beşte»). Aralıkta, hemen
+ * önünde günün bölümü söylenmiş saatte ve saat olduğu belli olmayan sayıda («10.45 saniye») metin değişmez.
+ */
+export function dayHours(text: string): string {
+  const T = String.raw`([01]?\d|2[0-4])[.:][0-5]\d`
+  const alone = new RegExp(`^\\s*${T}\\s*$`).exec(text)
+  if (alone) return `${dayPart(Number(alone[1]) % 24)}${Number(alone[1]) >= 22 ? '' : ' saat'} ${text.trim()}`
+  const RANGE_AFTER = new RegExp(String.raw`^(?:['’]\p{L}+)?\s*(?:[-–]|ile|ila|ve)\s*(?:saat\s+)?${T}`, 'u')
+  const RANGE_BEFORE = new RegExp(String.raw`${T}(?:['’]\p{L}+)?\s*(?:[-–]|ile|ila|ve)\s*$`, 'u')
+  return text.replace(new RegExp(String.raw`(?<![\d.,\p{L}])(?:([Ss])aat )?${T}(?![\d]|[.,:]\d)`, 'gu'), (m, s: string | undefined, h: string, at: number, all: string) => {
+    const before = all.slice(Math.max(0, at - 30), at)
+    const after = all.slice(at + m.length)
+    const clock = s || /^(?:['’]n?(?:[dt][ae]n?|y?[ae]|[ıiuü]n)(?!\p{L})| (?:sıralarında|sularında|civarında|itibarıyla))/u.test(after)
+    if (!clock || DAY_WORD.test(before) || RANGE_AFTER.test(after) || RANGE_BEFORE.test(before)) return m
+    const part = dayPart(Number(h) % 24)
+    return `${s === 'S' ? part.charAt(0).toLocaleUpperCase('tr-TR') + part.slice(1) : part} saat ${m.replace(/^[Ss]aat /, '')}`
+  })
+}
+
+/**
  * Seste yapılan SÖZCÜK değişiklikleri (nötr dil, parti tam adı, yaş, parantezli kısaltma). Onay ekranında metin
  * bunlar uygulanmış hâliyle gösterilir; editörün onayladığı metne sonradan uygulanmaz (`exact`).
  */
 export function spokenWording(text: string, partyFullEvery = false): string {
-  return expandFirstParty(spokenAges(dropParenAcronyms(nightHours(neutralizeSocialText(text)))), partyFullEvery)
+  return expandFirstParty(spokenAges(dropParenAcronyms(dayHours(nightHours(dropPlates(neutralizeSocialText(text)))))), partyFullEvery)
 }
 
 /**
@@ -414,8 +491,11 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
     .replace(/[#@][\p{L}\d_]+/gu, ' ')
     .replace(/\p{Extended_Pictographic}|️/gu, ' ')
+    .replace(/\*\*|__|[*#`]/g, '')
+    .replace(/\[(?:[^\]\d]{0,60})\]|\((?:fon )?(?:müzi[kğ]|vurgu|efekt|duraks|sessizlik|nefes|alkış|jenerik)[^)]{0,40}\)/giu, ' ')
     .replace(/[“”"«»]/g, '')
     .replace(/[’‘`´ʼ′]/g, "'")
+  t = spokenInstitutions(t)
   // 2. abbreviations
   for (const [re, w] of ABBREVIATIONS) t = t.replace(re, w)
   // 2a. tarih ve sayı yazımları (ondalık nokta, kuruş, birim, aralık, eksi, kod, Roma rakamı)
@@ -441,6 +521,9 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
       ? w.replace(/Ph/g, 'F').replace(/PH/g, 'F').replace(/ph/g, 'f').replace(/Qu/g, 'Ku').replace(/qu/g, 'ku').replace(/Q/g, 'K').replace(/q/g, 'k')
       : w,
   )
+  // 4a. günün bölümü söylenen saat on ikilik okunur: «akşam saat 17.00'de» → «akşam saat beşte»
+  t = t.replace(/(?<!\p{L})(gece|sabah|öğle|öğleden sonra|akşam)( saat)? ([01]?\d|2[0-4])[.:]([0-5]\d)(?![\d]|[.,:]\d)(?:'(\p{L}+))?/giu, (_a, part: string, at: string | undefined, h: string, m: string, suf?: string) =>
+    `${part}${at ?? ''} ${attachSuffix(sayTime(String(Number(h) % 12 || 12), m), suf)}`)
   // 4. clock times 19.20 / 19:20 (+ suffix) — two-digit minutes, hour ≤ 24
   t = t.replace(/(?<![\d.,])([01]?\d|2[0-4])[.:]([0-5]\d)(?!\d)(?![.,]\d)(?:'(\p{L}+))?/gu, (_a, h, m, suf) => {
     return attachSuffix(sayTime(h, m), suf)
@@ -477,6 +560,10 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
   t = opts.keepAcronyms
     ? t.replace(/(?<![A-ZÇĞİÖŞÜ])(\p{L}|\d)'(?=\p{L})/gu, '$1')
     : t.replace(/(\p{L}|\d)'(?=\p{L})/gu, '$1')
+  // 9c. sözcükler arasındaki kısa çizgi okunmaz: «Öz Orman-İş» → «Öz Orman İş»
+  t = t.replace(/(?<=\p{L})-(?=\p{L})/gu, ' ')
+  // 9d. SIFIR RAKAM GÜVENCESİ: yukarıdaki kuralların tanımadığı biçimde kalan her rakam («TV8», «737-800») sözcüğe çevrilir
+  t = t.replace(/(\p{L})?(\d+)(?:[.,:/-](?=\d))?(\p{L})?/gu, (_m, a: string | undefined, d: string, b: string | undefined) => `${a ? `${a} ` : ''}${digitsToTurkish(d)} ${b ?? ''}`)
   // 10. symbols and pauses
   t = t
     .replace(/\s&\s/g, ' ve ')

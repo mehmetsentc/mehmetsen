@@ -6,8 +6,30 @@
 import { VOICE_CATEGORIES, VOICE_DURATIONS, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
 import { VOICE_PROFILES } from './profiles'
 import type { VoiceRoute } from './profileRouter'
+import { CALL } from './guard'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v8'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v9'
+
+/**
+ * TTS & REELS METİN STANDARDI (kullanıcının PDF talimatı, 1 Oca 2027, adım 2). Her anlatım yolunun sonuna eklenir ve önceki
+ * kurallarla çelişince geçerlidir. Sıfır rakam kuralı, kullanıcının kararıyla koddadır (`toSpokenTurkish`): altyazı rakamla
+ * görünür, uydurma sayı denetimi rakama bakar; sese giden metinde hiç rakam kalmaz.
+ */
+export function voiceStandard(o: { limit: number; lo?: number; hi?: number; fatal: boolean; call: boolean }): string {
+  const ideal = o.lo && o.hi ? `${o.lo}-${o.hi}` : '550-780'
+  return [
+    'SESLENDİRME STANDARDI (en güncel talimat; yukarıdaki bir kuralla çelişirse bu bölüm geçerlidir, doğruluk kuralları değişmez). Türkçe yapay zekâ seslendirmesi için yüksek etkileşimli, doğal nefes ve vurgu aralıkları olan dikey video (Reels / Shorts) haber metni yaz:',
+    `1. KARAKTER SINIRI: boşluk ve noktalama dahil en fazla ${o.limit} karakter (${o.limit === 860 ? `genel ideal aralık 550-780; bu haber için ${ideal}` : `ideal aralık ${ideal}`}). Kısa, vurucu ve akıcı cümleler kur.`,
+    '2. SAYILAR: sayı, yaş, tarih, saat, yüzde ve parayı haberdeki gibi rakamla ver; sese giden metinde hepsini sistem yazıya çevirir ("173,27" → "yüz yetmiş üç virgül yirmi yedi"). Okunuşunu kendin yazma, gereksiz sayı yığma.',
+    '3. KISALTMA VE İŞARET: yaygın kısaltmanın okunuşunu da sistem çevirir ("DNA", "AVM", "SGK"); sen az bilinen kısaltmanın açık adını yaz. Sözcük ya da sayı arasına kısa çizgi koyma ("Öz Orman İş"); skor bu kuralın dışındadır ("3-1").',
+    '4. PLAKA VE BAŞ HARF: araç plakasını ve şahıs isim kısaltmalarını ("M.İ.", "Z.E.") hiç yazma. Tam adı haberde varsa onu, yoksa "sürücü", "şüpheli", "vatandaş" gibi doğal bir söz kullan.',
+    '5. NEFES VE GERİLİM: haberin kırılma noktasından, sürpriz gelişmeden ya da duygusal zirvesinden hemen önce üç nokta (...) koy ki ses kısa bir es versin; metinde bir, en çok iki kez ("Ekipler kapıyı açtığında... karşılarında 3 yaşındaki çocuğu buldu."). Uzun cümleyi nefes yerlerinden virgülle böl.',
+    o.fatal
+      ? `6. TON: BU BİR ÖLÜM HABERİDİR. Saygılı, ağırbaşlı ve hüzünlü bir ton kullan. KESİNLİKLE ünlem işareti (!), abartılı ifade, izleyiciye soru ve "${CALL}" gibi etkileşim çağrısı yok.`
+      : `6. TON: ilk cümle izleyiciyi tutan güçlü bir kancadır. Operasyon, yaralanmalı kaza, spor, magazin, ekonomi ve gündem haberinde önemli anlarda ünlemle enerji ver; metinde en çok üç. Mahkeme, çocuk ve hastalık haberinde ünlem yok.${o.call ? ` KAPANIŞ: haber spor, magazin ya da tartışmaya açık bir konuysa metni izleyiciye yöneltilen tek bir soruyla bitir. "${CALL}" çağrısını sorunun ardına sistem ekler, sen yazma.` : ''}`,
+    '7. TEMİZ ÇIKTI: metinde başlık, emoji, hashtag, sahne ya da tonlama yönergesi ("[Müzik]", "(Vurgulu)") ve karakter sayacı yok; yalnız seslendirilecek düz metin. Yukarıda istenen yanıt biçimi değişmez.',
+  ].join('\n')
+}
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -65,7 +87,7 @@ export function profileBrief(r: VoiceRoute): string {
     `ANLATIM PROFİLİ (${p.label}): ${p.tone} Kanca ve yapı: ${p.hook} Yapma: ${p.avoid}`,
     ...(r.status ? [`OLAYIN AŞAMASI: ${r.status.label}. Haberde yazandan ileri bir aşama söyleme; süren işi bitmiş, isteneni karar, iddiayı kesin hüküm gibi anlatma.`] : []),
     ...(r.review.includes('intihar') ? ['ÇOK HASSAS: yöntem, araç, yer ayrıntısı ve tek neden yazma; olayı romantikleştirme, suçlama; umut ve destek odaklı, kısa ve sade anlat.'] : []),
-    'Cümleler 8-18 sözcük olsun. Ünlem en çok bir kez, yalnız girişte; ağır haberde hiç yok. "Şok", "akılalmaz", "facianın eşiği", "gözler çevrildi", "müjde", "bomba transfer", "kan donduran" kalıplarını kullanma. Kamera görüntüsünü ve can kaybı olmadığını yalnız haberde yazıyorsa söyle. Ton, durak ya da vurgu notunu metne yazma.',
+    'Cümleler 8-18 sözcük olsun. Ünlem en çok üç kez, yalnız önemli anlarda; ağır haberde hiç yok. "Şok", "akılalmaz", "facianın eşiği", "gözler çevrildi", "müjde", "bomba transfer", "kan donduran" kalıplarını kullanma. Kamera görüntüsünü ve can kaybı olmadığını yalnız haberde yazıyorsa söyle. Ton, durak ya da vurgu notunu metne yazma.',
   ].join('\n')
 }
 

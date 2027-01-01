@@ -204,7 +204,9 @@ export function routeVoiceProfile(i: RouteInput): VoiceRoute {
     ...(conflict || profile === 'CONFLICT' ? ['çatışma'] : []),
     ...(disaster || profile === 'DISASTER' ? ['afet'] : []),
   ]
-  const grave = suicide || death || childHarm || conflict || sens.level >= 3 || p.intensity === 1
+  // Can kaybı olmayan yaralanmalı kaza ağır haber sayılmaz: ünlem kullanılabilir (kullanıcının 1 Oca 2027 talimatı)
+  const injuredOnly = !manual && profile === 'TRAFFIC_SEVERE' && !death
+  const grave = suicide || death || childHarm || conflict || sens.level >= 3 || (p.intensity === 1 && !injuredOnly)
   const cap = suicide || death || childHarm || sens.level >= 3
   // En hassas sınır kazanır: profil elle seçilse de ölüm haberinde yoğunluk 1'i, hız ağır haber sınırını aşmaz
   const slow: readonly [number, number] = [Math.min(p.wpm[0], 125), Math.min(p.wpm[1], 148)]
