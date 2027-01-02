@@ -44,6 +44,11 @@ describe('süzgeç', () => {
     expect(ids('spor')).toEqual(['2'])
     expect(digestFilterOptions(list).map((o) => `${o.label} ${o.count}`)).toEqual(['İlgili hesaplar 2', 'Tüm hesaplar 3', 'Dünya 1', 'Spor 1'])
   })
+  it('aynı hesabı gösteren kategoriler tek satırda birleşir', () => {
+    const c = (...l: string[]) => l.map((x) => ({ id: x, label: x }))
+    const o = digestFilterOptions([{ accountId: '1', relevant: true, categories: c('Spor', 'Futbol', 'Basketbol', 'Tenis', 'Güreş') }, { accountId: '2', relevant: true, categories: c('Spor') }])
+    expect(o.map((x) => `${x.label} ${x.count}`)).toEqual(['Tüm hesaplar 2', 'Futbol, Basketbol, Tenis +1 1', 'Spor 2'])
+  })
   it('ilgisiz hesap yoksa «İlgili hesaplar» gösterilmez', () => {
     expect(digestFilterOptions([{ accountId: '1', relevant: null }])).toEqual([{ id: 'tumu', label: 'Tüm hesaplar', count: 1 }])
   })

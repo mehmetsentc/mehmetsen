@@ -34,14 +34,30 @@ export function filterDigestAccounts<T extends DigestFilterAccount>(accounts: T[
   return accounts.filter((a) => a.categories?.some((c) => c.id === filter))
 }
 
-/** Süzgeç seçenekleri, hesap sayılarıyla. İlgisiz hesap yoksa «İlgili hesaplar» ayrıca gösterilmez. */
+/**
+ * Süzgeç seçenekleri, hesap sayılarıyla. İlgisiz hesap yoksa «İlgili hesaplar» ayrıca gösterilmez.
+ * Aynı hesapları gösteren kategoriler tek satırda birleşir: çok kategorili tek hesap listeyi onlarca satır uzatmasın.
+ */
 export function digestFilterOptions(accounts: DigestFilterAccount[]): Array<{ id: string; label: string; count: number }> {
   const rel = filterDigestAccounts(accounts, DIGEST_FILTER_RELEVANT).length
-  const cats = new Map<string, { label: string; count: number }>()
-  for (const a of accounts) for (const c of a.categories ?? []) cats.set(c.id, { label: c.label, count: (cats.get(c.id)?.count ?? 0) + 1 })
+  const cats = new Map<string, { label: string; on: string[] }>()
+  for (const a of accounts) for (const c of a.categories ?? []) {
+    const x = cats.get(c.id) ?? { label: c.label, on: [] }
+    x.on.push(a.accountId)
+    cats.set(c.id, x)
+  }
+  const groups = new Map<string, { id: string; labels: string[]; count: number }>()
+  for (const [id, c] of cats) {
+    const key = c.on.join('|')
+    const g = groups.get(key)
+    if (g) g.labels.push(c.label)
+    else groups.set(key, { id, labels: [c.label], count: c.on.length })
+  }
   return [
     ...(rel < accounts.length ? [{ id: DIGEST_FILTER_RELEVANT, label: 'İlgili hesaplar', count: rel }] : []),
     { id: DIGEST_FILTER_ALL, label: 'Tüm hesaplar', count: accounts.length },
-    ...[...cats].map(([id, c]) => ({ id, ...c })).sort((a, b) => a.label.localeCompare(b.label, 'tr')),
+    ...[...groups.values()]
+      .map((g) => ({ id: g.id, label: g.labels.slice(0, 3).join(', ') + (g.labels.length > 3 ? ` +${g.labels.length - 3}` : ''), count: g.count }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'tr')),
   ]
 }
