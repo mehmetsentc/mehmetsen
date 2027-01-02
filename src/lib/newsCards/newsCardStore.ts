@@ -35,7 +35,7 @@ export async function loadNewsForCards(newsId: string): Promise<NewsForCards | n
     categoryLabel: getCategoryLabel(categoryId),
     cityName: loc.label,
     source: str(d.sourceName) || str(d.source) || null,
-    imageUrl: str(d.imageUrl) || str(d.image) || null,
+    imageUrl: newsOwnImages(d)[0] ?? null,
     publishedAt,
   }
   const sensitivityLevel = classifySensitivity({ title: input.title, summary: input.summary, body: input.body }).level
@@ -46,7 +46,8 @@ export async function loadNewsForCards(newsId: string): Promise<NewsForCards | n
 export function newsOwnImages(d: Record<string, unknown>): string[] {
   const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
   const url = (x: unknown) => (x && typeof x === 'object' ? (x as { url?: unknown }).url : x)
-  const all = [d.imageUrl, d.image, ...arr(d.images), d.coverImageUrl, d.thumbnail, ...arr(d.additionalImages).map(url)]
+  // yayındaki haberin kapağı coverImageUrl alanındadır; ilk sıradaki kartın varsayılan görselidir
+  const all = [d.imageUrl, d.image, d.coverImageUrl, d.thumbnail, ...arr(d.images), ...arr(d.additionalImages).map(url)]
   return [...new Set(all.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()))]
 }
 

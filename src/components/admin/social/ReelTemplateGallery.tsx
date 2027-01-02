@@ -552,7 +552,6 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
         <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
       ) : null}
       {item.look !== 'clean' && item.look !== 'kart' && item.look !== 'auto' ? <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/70" /> : null}
-      <span aria-hidden className={cn('absolute right-2 top-2 rounded bg-white/90 px-1 font-black text-red-600 max-lg:text-[12px]', big ? 'text-[10px]' : 'text-[8px]', item.look === 'clean' && 'bg-white/30 text-white/70')}>NaHaber</span>
 
       {item.look === 'auto' ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0f172a] via-violet-900 to-red-700 p-3 text-center text-white">
