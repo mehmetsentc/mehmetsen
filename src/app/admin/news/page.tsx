@@ -13,7 +13,7 @@ import { logEditorialAction } from '@/lib/editorialAuditClient'
 import {
   Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Wand2, Loader2,
   Newspaper, Tag, Globe, Pencil, X, ChevronLeft, ChevronRight, Share2,
-  Smartphone, Facebook, Instagram, ChevronDown, Clapperboard, LayoutTemplate, MoreHorizontal,
+  ListOrdered, Smartphone, Facebook, Instagram, ChevronDown, Clapperboard, LayoutTemplate, MoreHorizontal,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
@@ -27,6 +27,7 @@ import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
 import { sharedFormatsLabel } from '@/components/admin/news/shareFormatsLabel'
 import { cn } from '@/lib/utils'
+import { DEVELOPMENT_MAX } from '@/lib/reels/developmentStory'
 import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 import type { QueryDocumentSnapshot } from 'firebase/firestore'
@@ -774,6 +775,7 @@ interface ClusterInfo {
 function NewsRow({
   post,
   selected,
+  order,
   onToggleSelect,
   onApprove,
   onReject,
@@ -790,6 +792,8 @@ function NewsRow({
 }: {
   post: AdminNewsItem
   selected: boolean
+  /** Kaçıncı seçildi (2+ seçimde): toplu video ve gelişme haberi bu sırayla anlatılır */
+  order?: number
   onToggleSelect: () => void
   onApprove: (p: AdminNewsItem) => void
   onReject: (p: AdminNewsItem) => void
@@ -881,8 +885,11 @@ function NewsRow({
     <div className={cn('border-b border-[rgb(var(--color-border))] transition-colors', selected && 'bg-[rgb(var(--color-brand)/0.05)]', showTools && 'bg-[rgb(var(--color-surface)/0.6)]')}>
       {/* UI-OS-1 kompakt satır: seçim · görsel · başlık + meta · durum · ana eylemler · ⋯ */}
       <div className="group/row flex items-center gap-3 px-4 py-2.5 hover:bg-[rgb(var(--color-surface))]">
-        <input type="checkbox" checked={selected} onChange={onToggleSelect} aria-label="Haberi seç"
-          className="h-3.5 w-3.5 shrink-0 accent-[rgb(var(--color-brand))]" />
+        <span className="relative flex h-3.5 w-3.5 shrink-0">
+          <input type="checkbox" checked={selected} onChange={onToggleSelect} aria-label={order ? `Haberi seç (${order}. sırada)` : 'Haberi seç'}
+            className="h-3.5 w-3.5 accent-[rgb(var(--color-brand))]" />
+          {order ? <span aria-hidden className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 text-[11px] font-bold tabular-nums text-[rgb(var(--color-brand))]">{order}</span> : null}
+        </span>
 
         {/* tüm görseller kendi sırasında, kaydırmalı; kalemle sil / değiştir / ekle */}
         <NewsImageStrip
@@ -2101,6 +2108,15 @@ function AdminNewsDesktopPage() {
     })
   }
 
+  /** GELİŞME HABERİ: seçim sırasıyla stüdyoya geçer; metin orada kendiliğinden yazılır, video onaydan sonra üretilir. */
+  const prepareDevelopment = () => {
+    const ids = [...selected]
+    if (ids.length > DEVELOPMENT_MAX) return void toast.error(`Gelişme haberinde en fazla ${DEVELOPMENT_MAX} haber olabilir; ${ids.length} seçili`)
+    const waiting = posts.filter(p => selected.has(p.id) && p.status !== 'published').length
+    if (waiting) return void toast.error(`Seçilen ${waiting} haber yayında değil; önce onaylayın`)
+    router.push(`/admin/media-studio/reels?mode=digest&gelisme=1&newsIds=${encodeURIComponent(ids.join(','))}`)
+  }
+
   const toggleAll = () => {
     if (selected.size === posts.length) setSelected(new Set())
     else setSelected(new Set(posts.map(p => p.id)))
@@ -2723,6 +2739,16 @@ function AdminNewsDesktopPage() {
                 <Clapperboard className="h-3 w-3" />Tek videoda{selected.size > 7 ? ' (ilk 7)' : ''}
               </Link>
             )}
+            {selected.size >= 2 && !confirmBulkRemove && (
+              <button
+                type="button"
+                onClick={prepareDevelopment}
+                title={`Seçtiğiniz sırayla, saat saat anlatılan tek video (en fazla ${DEVELOPMENT_MAX} haber)`}
+                className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-[rgb(var(--color-brand))] hover:bg-[rgb(var(--color-brand)/0.08)]"
+              >
+                <ListOrdered className="h-3 w-3" />Gelişme haberi hazırla
+              </button>
+            )}
             {selected.size > 0 && !confirmBulkRemove && (
               <button onClick={handleBulkRemove} disabled={bulkLoading}
                 className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
@@ -2833,6 +2859,7 @@ function AdminNewsDesktopPage() {
               <NewsRow
                 post={post}
                 selected={selected.has(post.id)}
+                order={selected.size > 1 && selected.has(post.id) ? [...selected].indexOf(post.id) + 1 : undefined}
                 onToggleSelect={() => toggleSelect(post.id)}
                 onApprove={handleApprove}
                 onReject={handleReject}

@@ -56,6 +56,15 @@ describe('toplu haber videosu (Günün Öne Çıkanları, bütün bülten başl�
     expect(render.mock.calls[0]![0].items.map((x) => x.text)).toEqual(rec.lines)
     for (const [, o] of planReel.mock.calls) expect(o).toMatchObject({ digest: true })
   })
+  it('gelişme haberi: onaylanan metin seçim sırasıyla, saatiyle ve değişmeden okunur', async () => {
+    planReel.mockImplementation(async (_: unknown, o: { voiceText: string }) => ({ voiceText: o.voiceText, style: 'haber', voice: 'v', persona: {} }))
+    const s = (newsId: string, time: string) => ({ newsId, time, day: '2027-01-02', kind: 'olay' as const, text: `${newsId} için onaylanan gelişme metni burada.` })
+    const rec = await buildDigest({ newsIds: ['haber1', 'haber0'], development: true, title: 'ABD-İran Hattı', segments: [s('haber0', '15.05'), s('haber1', '14.20')], actorUid: 'u' })
+    expect(rec.lines).toEqual(['Öğleden sonra saat 14.20. haber1 için onaylanan gelişme metni burada.', 'Öğleden sonra saat 15.05. haber0 için onaylanan gelişme metni burada.'])
+    expect(spoken).toEqual([...rec.lines, 'ABD-İran Hattı.', expect.any(String)])
+    expect((render.mock.lastCall![0].items as Array<{ time?: string }>).map((x) => x.time)).toEqual(['14.20', '15.05'])
+    expect(rec.caption).toContain('14.20 · Başlık haber1')
+  })
   it('sıra sözleri', () => {
     expect([0, 1].map((i) => storyCue(i, 2))).toEqual(['İlk haberimiz.', 'Son haberimiz.'])
     expect(new Set([0, 1, 2, 3, 4, 5, 6].map((i) => storyCue(i, 7))).size).toBe(7)

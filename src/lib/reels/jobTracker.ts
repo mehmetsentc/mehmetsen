@@ -50,6 +50,7 @@ export function parseAiWriteProgress(json: string | null | undefined): AiWritePr
 }
 
 const KINDS: Array<[RegExp, string, string]> = [
+  [/^gwrite_/, 'Gelişme metni', '/admin/media-studio/reels?mode=digest&gelisme=1'],
   [/^aiwrite_/, 'AI haber yazımı', '/admin/approvals'],
   [/^approve_/, 'Toplu onay', '/admin/news?filter=published'],
   [/^lwhole_/, 'Etkinlik videosu', '/admin/etkinlik-studyosu'],

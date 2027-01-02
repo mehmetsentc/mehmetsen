@@ -30,6 +30,8 @@ export function editorSchema(system: string): Record<string, unknown> {
     // Seslendirmede geçmişte kalan olayın zaman eki aynı çağrıda sorulur
     return shape(system.includes('"gecmis":') ? { duzeltmeler, gecmis: { type: 'array', items: shape({ cumle: text, dogru: text }) } } : { duzeltmeler })
   }
+  // GELİŞME HABERİ: bütün bölümler tek yanıtta (developmentWriter)
+  if (system.includes('"gelismeler":[')) return shape({ baslik: text, gelismeler: { type: 'array', items: shape({ haber: text, zaman: text, metin: text }) } })
   if (system.includes('{"hooks":')) return shape({ hooks: list })
   if (system.includes('"facts":{')) return shape({ style, facts: shape({ son_gelisme: text, kisiler: text, sira: list }), hook: text, script: text })
   return shape({ style, script: text })

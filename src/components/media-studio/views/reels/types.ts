@@ -4,6 +4,7 @@ import type { Digest, Mode, NewsPick, PersonasView, ReelResult, Tab, Usage } fro
 import type { PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import type { VoicesResponse } from '@/components/admin/social/reelsApi'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
+import type { DevelopmentPlan, DevelopmentSegment } from '@/lib/reels/developmentStory'
 import type { MontageExtras } from '@/lib/reels/montageExtras'
 import type { ReelTemplateId } from '@/lib/reels/reelTemplates'
 import type { TemplatePreset } from '@/lib/reels/templatePresets'
@@ -133,8 +134,21 @@ export interface ReelsCtl {
   dSig: Signature
   setDSig: (s: Signature) => void
 
+  /** GELİŞME HABERİ: seçilen haberler tek olayın gelişmeleri olarak saat saat anlatılır */
+  dev: {
+    on: boolean
+    set: (on: boolean) => void
+    max: number
+    segments: Record<string, DevelopmentSegment>
+    source: DevelopmentPlan['source'] | null
+    clockOf: (n: NewsPick) => { day: string; time: string }
+    edit: (newsId: string, patch: Partial<DevelopmentSegment>) => void
+    write: () => void
+    sort: () => void
+  }
+
   // üretim ve paylaşım
-  busy: null | 'plan' | 'render' | 'approve' | 'digest'
+  busy: null | 'plan' | 'render' | 'approve' | 'digest' | 'write'
   error: string | null
   result: ReelResult | null
   digest: Digest | null

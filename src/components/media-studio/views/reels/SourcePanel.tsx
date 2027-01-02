@@ -62,7 +62,7 @@ function Row({ n, index, multi, on, full, onClick }: { n: NewsPick; index: numbe
 
 export function SourcePanel({ c }: { c: ReelsCtl }) {
   const multi = c.mode === 'digest'
-  const full = c.selected.length >= 7
+  const full = c.selected.length >= c.dev.max
   return (
     <div className="flex min-h-full flex-col">
       {c.mode === 'upload' ? (
@@ -73,7 +73,7 @@ export function SourcePanel({ c }: { c: ReelsCtl }) {
       ) : null}
       {multi && c.selected.length ? (
         <section className="border-b border-[rgb(var(--border-subtle))] p-4">
-          <h3 className="st-h3 mb-2">Bülten sırası</h3>
+          <h3 className="st-h3 mb-2">{c.dev.on ? 'Gelişme sırası' : 'Bülten sırası'}</h3>
           <ol className="space-y-1">
             {c.selected.map((n, i) => (
               <li key={n.newsId} className="st-inset flex items-center gap-2 py-1 pl-2.5 pr-1">

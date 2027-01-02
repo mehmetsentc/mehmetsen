@@ -11,6 +11,7 @@ import { reelTemplate } from '@/lib/reels/reelTemplates'
 import { categoryLabel } from '@/lib/social/automation/match'
 import { Button, btn, EmptyState, Note, Pill, PreviewStage, Segmented, Thumb } from '../../ui'
 import { JobProgress, useRunningJob } from './JobProgress'
+import { DevelopmentPlanPanel } from './DevelopmentPlanPanel'
 import { PlanPanel } from './PlanPanel'
 import type { ReelsCtl } from './types'
 
@@ -30,7 +31,7 @@ export function PreviewPanel({ c, showPlan, onEdit }: { c: ReelsCtl; showPlan: b
   const has = digest ? c.selected.length > 0 : !!c.picked
   const shown = c.usedTpl ?? c.effectiveTpl
   const sample = digest ? null : shown ? { name: reelTemplate(shown).label, jpg: templatePreviewUrl(shown), mp4: templateClipUrl(shown) } : c.lookId ? { name: `Kategori kartı · ${c.lookLabel ?? LOOK_LABEL[c.lookId as keyof typeof LOOK_LABEL] ?? ''}`, jpg: lookPreviewUrl(c.lookId), mp4: lookPreviewUrl(c.lookId, 'mp4') } : null
-  const views = [has ? { id: 'plan' as const, label: digest ? 'Bülten akışı' : 'Plan' } : null, url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: 'Önizleme' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
+  const views = [has ? { id: 'plan' as const, label: digest ? (c.dev.on ? 'Gelişme akışı' : 'Bülten akışı') : 'Plan' } : null, url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: 'Önizleme' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
   const at = views.some((x) => x.id === view) ? view : views[0]?.id ?? 'haber'
   const r = c.result
   const tplName = digest ? null : c.customTpl ? c.customTpl.name : shown ? reelTemplate(shown).label : c.template === 'none' ? 'Şablonsuz düzen' : sample?.name ?? 'Kategori kartı'
@@ -43,13 +44,13 @@ export function PreviewPanel({ c, showPlan, onEdit }: { c: ReelsCtl; showPlan: b
         {rendering ? null : url ? <Pill tone="ok">Video hazır</Pill> : has ? <Pill tone="info">Taslak · 9:16</Pill> : null}
       </div>
       {rendering ? (
-        <div className="st-scroll flex min-h-0 flex-1 overflow-y-auto"><JobProgress jobId={jobId} title={digest ? 'Bülten hazırlanıyor' : 'Video hazırlanıyor'} hint={digest ? 'Genellikle 1–3 dakika sürer' : 'Genellikle 20–60 saniye; videolu haberde birkaç dakika'} /></div>
+        <div className="st-scroll flex min-h-0 flex-1 overflow-y-auto"><JobProgress jobId={jobId} title={digest ? (c.dev.on ? 'Gelişme videosu hazırlanıyor' : 'Bülten hazırlanıyor') : 'Video hazırlanıyor'} hint={digest ? 'Genellikle 1–3 dakika sürer' : 'Genellikle 20–60 saniye; videolu haberde birkaç dakika'} /></div>
       ) : !has && !url && at !== 'sablon' ? (
         <div className="flex min-h-0 flex-1 items-center justify-center">
-          <EmptyState icon={digest ? Clapperboard : Newspaper} title={digest ? '2–7 haber seçin' : c.mode === 'upload' ? 'Video ve haber seçin' : 'Haber seçin'} text={digest ? 'Seçtiğiniz haberler tek dikey videoda, belirlediğiniz sırayla okunur.' : c.mode === 'upload' ? 'Görüntü videonuzdan, başlık ve metin haberden alınır.' : 'Soldaki listeden bir haber seçtiğinizde önizlemesi burada açılır.'} />
+          <EmptyState icon={digest ? Clapperboard : Newspaper} title={digest ? `2–${c.dev.max} haber seçin` : c.mode === 'upload' ? 'Video ve haber seçin' : 'Haber seçin'} text={digest ? 'Seçtiğiniz haberler tek dikey videoda, belirlediğiniz sırayla okunur.' : c.mode === 'upload' ? 'Görüntü videonuzdan, başlık ve metin haberden alınır.' : 'Soldaki listeden bir haber seçtiğinizde önizlemesi burada açılır.'} />
         </div>
       ) : at === 'plan' ? (
-        <PlanPanel c={c} onEdit={onEdit} />
+        c.mode === 'digest' && c.dev.on ? <DevelopmentPlanPanel c={c} /> : <PlanPanel c={c} onEdit={onEdit} />
       ) : (
         <div className="min-h-0 flex-1 bg-[rgb(var(--bg-subtle))] p-4 max-lg:h-[62dvh] max-lg:flex-none">
           <PreviewStage

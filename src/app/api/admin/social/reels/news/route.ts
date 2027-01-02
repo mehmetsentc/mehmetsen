@@ -16,6 +16,7 @@ import { extractImageUrl } from '@/lib/social/publishOneSocial'
 import { reelSourceFromDoc } from '@/lib/reels/reelService'
 import { getReelVoiceSettings } from '@/lib/reels/voiceSettings'
 import { newsHasVideo, resolveNewsVideo } from '@/lib/social/newsVideo'
+import { DEVELOPMENT_MAX } from '@/lib/reels/developmentStory'
 import { matchesFilter, matchesQuery, parseBefore, parsePickerFilter, queryTokens, scanLimitFor } from '@/lib/reels/newsPickerQuery'
 
 export const runtime = 'nodejs'
@@ -47,6 +48,8 @@ export async function GET(request: Request) {
       city: str(x.city) || null,
       district: str(x.district) || null,
       publishedAt: typeof x.publishedAt === 'number' ? x.publishedAt : null,
+      // GELİŞME HABERİ: kaynağın haberi geçtiği an (bizim yayın anımız değil)
+      sourceAt: typeof x.sourcePublishedAt === 'number' ? x.sourcePublishedAt : null,
       imageUrl: extractImageUrl(x) ?? null,
       hasVideo: newsHasVideo(x) || typeof x.reelVideoItemId === 'string',
       // file = the reel uses the story's own video; youtube / embed = photos (never downloaded)
@@ -69,7 +72,7 @@ export async function GET(request: Request) {
   let first = !sp.get('before')
   // ?ids=a,b,c — seçili haberlerin başlıkları (Haberler'den «Tek videoda» ile gelen, listede olmayan haberler)
   if (idsParam) {
-    const ids = [...new Set(idsParam.split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{4,128}$/.test(x)))].slice(0, 10)
+    const ids = [...new Set(idsParam.split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{4,128}$/.test(x)))].slice(0, DEVELOPMENT_MAX)
     if (!ids.length) return json({ items: [], nextBefore: null, scanned: 0 })
     const snaps = await db.getAll(...ids.map((id) => db.collection(Collections.NEWS).doc(id)))
     return json({ items: snaps.filter((d) => d.exists).map((d) => toItem(d as QueryDocumentSnapshot)), nextBefore: null, scanned: snaps.length })

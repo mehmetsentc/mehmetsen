@@ -54,6 +54,7 @@ import { CustomTemplateBuilder } from './CustomTemplateBuilder'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
+import { DEVELOPMENT_MAX, DEVELOPMENT_TITLE, byTime, istanbulClock, type DevelopmentPlan, type DevelopmentSegment } from '@/lib/reels/developmentStory'
 import { digestShareProblem } from '@/lib/reels/digestShare'
 import { SPORT_DIGEST_TITLES, suggestDigestTitle } from '@/lib/reels/digestTitles'
 import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
@@ -66,6 +67,8 @@ export type NewsPick = {
   city: string | null
   citySlug: string | null
   publishedAt: number | null
+  /** Kaynağın haberi geçtiği an (gelişme sırası buna göre) */
+  sourceAt?: number | null
   imageUrl: string | null
   hasVideo: boolean
   /** file → reel uses the story's video; youtube / embed → photos (YouTube is never downloaded). */
@@ -597,7 +600,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [result, setResult] = useState<ReelResult | null>(null)
   /** «Otomatik» üretimde sunucunun (AI yönetmenin) gerçekten kullandığı şablon */
   const [autoUsed, setAutoUsed] = useState<{ newsId: string; tpl: ReelTemplateId } | null>(null)
-  const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest'>(null)
+  const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest' | 'write'>(null)
   const [error, setError] = useState<string | null>(null)
   const [shareFmt, setShareFmt] = useState<'reel' | 'video_story' | 'carousel' | 'tiktok'>('reel')
 
@@ -613,6 +616,11 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // İmza: NaHaber / imzasız / özel (ad, @kullanıcı)
   const [dSig, setDSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
   const [digest, setDigest] = useState<Digest | null>(null)
+  // GELİŞME HABERİ: aynı olayın haberleri saat saat anlatılır; metin haber kimliğiyle tutulur ki sıra değişince kaybolmasın
+  const [dev, setDev] = useState(false)
+  const [segs, setSegs] = useState<Record<string, DevelopmentSegment>>({})
+  const [segSource, setSegSource] = useState<DevelopmentPlan['source'] | null>(null)
+  const digestMax = dev ? DEVELOPMENT_MAX : 7
 
   // Haber seçici: arama + süzgeç sunucuda (yalnız son 80 haberde değil); «Daha fazla» imleçle devam eder.
   const [newsNext, setNewsNext] = useState<number | null>(null)
@@ -720,9 +728,17 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   useEffect(() => {
     try {
       if (digestPreset.current || !news.length) return
-      const ids = (new URLSearchParams(window.location.search).get('newsIds') ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 7)
+      const ids = (new URLSearchParams(window.location.search).get('newsIds') ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+      const story = new URLSearchParams(window.location.search).get('gelisme') === '1'
+      ids.splice(story ? DEVELOPMENT_MAX : 7)
       if (!ids.length) return
       digestPreset.current = true
+      if (story) {
+        setDev(true)
+        setDTitle(DEVELOPMENT_TITLE)
+        // «Gelişme haberi hazırla»ya basıldı: metin beklemeden yazılır
+        if (ids.length >= 2) void writeDevelopment(ids)
+      }
       setSelected(ids.map((id) => news.find((x) => x.newsId === id) ?? { newsId: id, title: id, category: '', city: null, citySlug: null, publishedAt: null, imageUrl: null, hasVideo: false, mediaOk: false, approved: false, featured: false }))
       setMode('digest')
     } catch {
@@ -733,10 +749,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // SPOR BÜLTENİ: seçilenlerin hepsi futbol/spor ise başlık kendiliğinden spor başlığı olur (elle seçilen başlığa dokunulmaz)
   const titleTouched = useRef(false)
   useEffect(() => {
-    if (titleTouched.current || !selected.length) return
+    if (dev || titleTouched.current || !selected.length) return
     const sug = suggestDigestTitle(selected.map((x) => x.category))
     setDTitle((cur) => (sug && (cur === DIGEST_TITLES[0] || SPORT_DIGEST_TITLES.includes(cur as never)) ? sug : !sug && SPORT_DIGEST_TITLES.includes(cur as never) ? DIGEST_TITLES[0]! : cur))
-  }, [selected])
+  }, [selected, dev])
 
   // BAŞLIK TAMAMLAMA: listede olmayan haber (ör. Haberler'den «Tek videoda» ile gelen) önce kimliğiyle eklenir;
   // başlık, kategori ve görsel sunucudan alınıp yerine konur (önizlemede ve bültende kimlik yazmasın).
@@ -799,7 +815,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   }
   const toggleDigest = (n: NewsPick) => {
     setDigest(null)
-    setSelected((cur) => (cur.some((x) => x.newsId === n.newsId) ? cur.filter((x) => x.newsId !== n.newsId) : cur.length >= 7 ? cur : [...cur, n]))
+    setSelected((cur) => (cur.some((x) => x.newsId === n.newsId) ? cur.filter((x) => x.newsId !== n.newsId) : cur.length >= digestMax ? cur : [...cur, n]))
   }
   const move = (i: number, d: -1 | 1) =>
     setSelected((cur) => {
@@ -912,6 +928,25 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     setNews((cur) => cur.map((n) => (n.newsId === upd.newsId ? upd : n)))
   }
 
+  const toggleDev = (on: boolean) => {
+    setDev(on)
+    setDigest(null)
+    if (!titleTouched.current) setDTitle(on ? DEVELOPMENT_TITLE : DIGEST_TITLES[0]!)
+    if (!on) setSelected((cur) => cur.slice(0, 7))
+  }
+  const clockOf = (n: NewsPick) => segs[n.newsId] ?? istanbulClock(n.sourceAt)
+  const writeDevelopment = async (ids: string[]) => {
+    setBusy('write')
+    setError(null)
+    setDigest(null)
+    const r = await reelsJob<{ plan: DevelopmentPlan }>('/api/admin/social/reels/digest', { action: 'write', newsIds: ids, development: true })
+    setBusy(null)
+    if (!r.ok) return setError(r.error)
+    setSegs(Object.fromEntries(r.data.plan.segments.map((s) => [s.newsId, s])))
+    setSegSource(r.data.plan.source)
+    if (!titleTouched.current) setDTitle(r.data.plan.title)
+  }
+
   const buildDigest = async () => {
     if (selected.length < 2) return
     setBusy('digest')
@@ -920,6 +955,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     const r = await reelsJob<{ digest: Digest }>('/api/admin/social/reels/digest', {
       newsIds: selected.map((s) => s.newsId),
       title: dTitle,
+      ...(dev ? { development: true, ...(selected.every((s) => segs[s.newsId]) ? { segments: selected.map((s) => segs[s.newsId]) } : {}) } : {}),
       intro: dIntro,
       transition: dTransition,
       outro: dOutro,
@@ -1058,8 +1094,14 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       approveMedia: (v) => void approveMedia(v, true),
       storyStyle, setStoryStyle, openStory: () => picked && (setStoryNews({ newsId: picked.newsId, style: storyStyle }), setMode('story')),
       dTitle, setDTitle: (v) => ((titleTouched.current = true), setDTitle(v.slice(0, 40))), dTransition, setDTransition, dOutro, setDOutro, dMusic, setDMusic, dCover, setDCover, dPersonaMode, setDPersonaMode, dSig, setDSig: (v) => (setDSig(v), setDigest(null)),
+      dev: {
+        on: dev, set: toggleDev, max: digestMax, segments: segs, source: segSource, clockOf,
+        edit: (id, patch) => (setDigest(null), setSegs((cur) => (cur[id] ? { ...cur, [id]: { ...cur[id]!, ...patch } } : cur))),
+        write: () => void writeDevelopment(selected.map((s) => s.newsId)),
+        sort: () => setSelected((cur) => byTime(cur, clockOf)),
+      },
       busy, error, result, digest,
-      optsKey: JSON.stringify(single ? [picked?.newsId, opts()] : [selected.map((x) => x.newsId), dTitle, dIntro, dTransition, dOutro, dMusic, dCover, dPersonaMode, personaId, dSig]),
+      optsKey: JSON.stringify(single ? [picked?.newsId, opts()] : [selected.map((x) => x.newsId), dTitle, dIntro, dTransition, dOutro, dMusic, dCover, dPersonaMode, personaId, dSig, ...(dev ? ['gelisme', selected.map((x) => segs[x.newsId] ?? null)] : [])]),
       render: (force) => void render(force), buildDigest: () => void buildDigest(), shareFmt, setShareFmt,
       share:
         mode === 'digest' ? (

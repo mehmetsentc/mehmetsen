@@ -18,6 +18,10 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
   const music = (c.pv?.options.music ?? Object.keys(c.text.music)).filter((m) => m !== 'auto')
   return (
     <div>
+      <Group title="Anlatım türü">
+        <Segmented label="Anlatım türü" options={[{ id: 'ayri', label: 'Ayrı haberler' }, { id: 'gelisme', label: 'Gelişme sırasıyla' }]} value={c.dev.on ? 'gelisme' : 'ayri'} onChange={(v) => c.dev.set(v === 'gelisme')} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
+        {c.dev.on ? <p className="st-meta mt-2">Aynı olayın haberleri tek anlatımda, her gelişme kendi saatiyle okunur. En çok {c.dev.max} haber.</p> : null}
+      </Group>
       <Group title="Başlık">
         <select
           aria-label="Bülten başlığı"
@@ -41,8 +45,8 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
         </select>
       </Group>
       <Group title="Seslendirme">
-        <Segmented label="Seslendirme" options={[{ id: 'single', label: 'Tek sunucu' }, { id: 'perStyle', label: 'Türüne göre' }]} value={c.dPersonaMode} onChange={c.setDPersonaMode} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
-        {c.dPersonaMode === 'single' ? (
+        {c.dev.on ? null : <Segmented label="Seslendirme" options={[{ id: 'single', label: 'Tek sunucu' }, { id: 'perStyle', label: 'Türüne göre' }]} value={c.dPersonaMode} onChange={c.setDPersonaMode} className="w-full [&>button]:flex-1 [&>button]:justify-center" />}
+        {c.dev.on || c.dPersonaMode === 'single' ? (
           <Field label="Sunucu" className="mt-3">
             <select value={c.personaId} onChange={(e) => c.pickPersona(e.target.value)} className="st-input">
               <option value="">Gündem sunucusu</option>
@@ -50,7 +54,7 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
             </select>
           </Field>
         ) : null}
-        <p className="st-meta mt-2">AI editör her haberi sırayla, ayrıntılarıyla özetler. Süre sınırı yoktur; haber başına yaklaşık 30-40 saniye. 90 saniyeyi aşan video Facebook Reels'e gönderilemez.</p>
+        <p className="st-meta mt-2">{c.dev.on ? 'Bütün gelişmeler tek sesle okunur; gelişme başına yaklaşık 15-25 saniye.' : 'AI editör her haberi sırayla, ayrıntılarıyla özetler. Süre sınırı yoktur; haber başına yaklaşık 30-40 saniye.'} 90 saniyeyi aşan video Facebook Reels'e gönderilemez.</p>
       </Group>
       <Group title="Müzik" action={<PlaySound src={c.dMusic === 'none' || isTrackId(c.dMusic) ? null : `/api/reels/music/${c.dMusic}`} />}>
         <MusicSelect label="Müzik" tracks={tracks} builtin={music.map((m) => [m, c.text.music[m]?.[0] ?? m])} value={c.dMusic} onChange={c.setDMusic} />

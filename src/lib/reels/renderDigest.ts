@@ -11,6 +11,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
+import { DEVELOPMENT_MAX } from './developmentStory'
 import { captionPages } from './digestNarration'
 import { STORY_LEAD, STORY_TAIL, chimeClip, storyTransitionFx } from './digestTransition'
 import { REEL_FPS, REEL_W, wrapLines } from './timeline'
@@ -37,11 +38,15 @@ export type DigestItem = {
   voiceWav: Buffer
   /** Okunan metin: başlıktan sonra ekranda sayfa sayfa akar. */
   text?: string
+  /** GELİŞME HABERİ: sıra numarasının yerine yazılan saat («14.20», «1 Ocak 23.40») */
+  time?: string
 }
 
 export type DigestInput = {
   title?: string // default «GÜNÜN ÖNE ÇIKANLARI»
   dateLabel: string
+  /** Üst şeritte sayının yanındaki sözcük (varsayılan «HABER») */
+  unit?: string
   items: DigestItem[]
   /** Voice for the title card («NaHaber'de günün öne çıkanları.») */
   introVoiceWav: Buffer
@@ -93,7 +98,7 @@ function mixVoice(dst: Float32Array, sr: number, clip: Pcm, at: number): void {
 
 export async function renderDigest(input: DigestInput, opts: { root?: string } = {}): Promise<DigestResult> {
   const root = opts.root ?? process.cwd()
-  if (input.items.length < 2 || input.items.length > 7) throw new Error('reels: digest needs 2–7 stories')
+  if (input.items.length < 2 || input.items.length > DEVELOPMENT_MAX) throw new Error(`reels: digest needs 2–${DEVELOPMENT_MAX} stories`)
   ensureFonts(root)
   const ffmpeg = await resolveFfmpegPath()
   const brand = await signatureBrand(await loadBrand(root), input.signature)
@@ -180,7 +185,15 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     m.font = `${CAP_SIZE}px ${FONT_XB}`
     const itemPages = input.items.map((it, i) => (it.text ? captionPages(it.text, (s) => wrapLines((x) => m.measureText(x).width, s, REEL_W - (SAFE.x + 20) - SAFE.right), sec(vItems[i]!), CAP_LINES) : []))
     m.font = `36px ${FONT_MD}`
-    const listLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 210 - SAFE.x, 1)[0] ?? '')
+    // GELİŞME HABERİ: listede sıra numarası yerine saat; kutu en uzun saate göre genişler
+    const timed = input.items.some((it) => it.time)
+    const listStep = Math.min(150, Math.floor((SAFE.bottom - 790) / Math.max(1, input.items.length)))
+    const listBox = Math.min(84, listStep - 12)
+    const listFont = Math.round((timed ? 34 : 48) * (listBox / 84) ** 0.5)
+    m.font = `${listFont}px ${FONT_XB}`
+    const listBoxW = timed ? Math.max(84, ...input.items.map((it) => Math.ceil(m.measureText(it.time ?? '').width) + 28)) : 84
+    m.font = `36px ${FONT_MD}`
+    const listLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 126 - listBoxW - SAFE.x, 1)[0] ?? '')
 
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
@@ -207,6 +220,8 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       // title tag
       const tk = span(lt, 0.3, 0.75)
       c.font = `54px ${FONT_XB}`
+      // uzun başlık (en çok 40 karakter) kenarlara taşmaz
+      c.font = `${Math.min(54, Math.floor((54 * (REEL_W - 200)) / c.measureText(title).width))}px ${FONT_XB}`
       const tw = c.measureText(title).width
       c.save()
       c.globalAlpha *= tk
@@ -225,27 +240,30 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       listLines.forEach((line, i) => {
         const a = span(lt, 0.7 + i * 0.18, 1.0 + i * 0.18)
         // list stays above the Instagram caption area (SAFE.bottom)
-        const step = Math.min(150, Math.floor((SAFE.bottom - 790) / Math.max(1, listLines.length)))
-        const y = 790 + i * step
+        const y = 790 + i * listStep
         c.save()
         c.globalAlpha *= a
         c.translate(60 * (1 - a), 0)
         const acc = STYLE_ACCENT[input.items[i]!.style ?? 'haber']
         c.fillStyle = acc
-        roundRectPath(c, SAFE.x, y, 84, 84, 18)
+        roundRectPath(c, SAFE.x, y, listBoxW, listBox, 18 * (listBox / 84))
         c.fill()
-        c.font = `48px ${FONT_XB}`
+        c.font = `${listFont}px ${FONT_XB}`
         c.fillStyle = WHITE
         c.textBaseline = 'middle'
-        const ns = String(i + 1)
-        c.fillText(ns, SAFE.x + 42 - c.measureText(ns).width / 2, y + 44)
-        c.font = `26px ${FONT_XB}`
-        c.fillStyle = MUTED
-        c.textBaseline = 'top'
-        c.fillText(input.items[i]!.category.toLocaleUpperCase('tr-TR'), SAFE.x + 110, y + 2)
+        const ns = timed ? input.items[i]!.time || '•' : String(i + 1)
+        c.fillText(ns, SAFE.x + listBoxW / 2 - c.measureText(ns).width / 2, y + listBox / 2 + 2)
+        const tx = SAFE.x + listBoxW + 26
+        // sıkışık listede kategori satırı sığmaz; başlık kutuyla ortalanır
+        if (listBox === 84) {
+          c.font = `26px ${FONT_XB}`
+          c.fillStyle = MUTED
+          c.textBaseline = 'top'
+          c.fillText(input.items[i]!.category.toLocaleUpperCase('tr-TR'), tx, y + 2)
+        }
         c.font = `36px ${FONT_MD}`
         c.fillStyle = WHITE
-        c.fillText(line, SAFE.x + 110, y + 38)
+        c.fillText(line, tx, listBox === 84 ? y + 38 : y + listBox / 2 + 2)
         c.restore()
       })
     }
@@ -279,22 +297,24 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       const numY = tagY - 170
       legibility(c, numY + 40)
       progressBar(c, 0, n, idx, (lt - XFADE) / (dur - XFADE))
-      header(c, brand, SAFE.top, `${n} HABER • ${input.dateLabel.toLocaleUpperCase('tr-TR')}`, false)
+      header(c, brand, SAFE.top, `${n} ${input.unit ?? 'HABER'} • ${input.dateLabel.toLocaleUpperCase('tr-TR')}`, false)
       // number badge
       const bk = span(lt, XFADE * 0.6, XFADE + 0.4)
       c.save()
       c.globalAlpha *= bk
+      // gelişme haberinde rozet saati, yanındaki küçük yazı sırayı gösterir
+      const ns = it.time || String(idx + 1)
+      c.font = `${it.time && it.time.length > 5 ? 64 : 92}px ${FONT_XB}`
+      const bw = it.time ? Math.ceil(c.measureText(ns).width) + 56 : 132
       c.fillStyle = WHITE
-      roundRectPath(c, SAFE.x - 12, numY + 20 * (1 - bk), 132, 132, 26)
+      roundRectPath(c, SAFE.x - 12, numY + 20 * (1 - bk), bw, 132, 26)
       c.fill()
-      c.font = `92px ${FONT_XB}`
       c.fillStyle = NAVY
       c.textBaseline = 'middle'
-      const ns = String(idx + 1)
-      c.fillText(ns, SAFE.x + 54 - c.measureText(ns).width / 2, numY + 70 + 20 * (1 - bk))
+      c.fillText(ns, SAFE.x - 12 + bw / 2 - c.measureText(ns).width / 2, numY + 70 + 20 * (1 - bk))
       c.font = `44px ${FONT_XB}`
       c.fillStyle = MUTED
-      c.fillText(`/ ${n}`, SAFE.x + 140, numY + 72)
+      c.fillText(it.time ? `${idx + 1} / ${n}` : `/ ${n}`, SAFE.x + bw + 8, numY + 72)
       c.restore()
       categoryTag(c, it.category.toLocaleUpperCase('tr-TR'), SAFE.x - 12, tagY, 62, accent, span(lt, XFADE * 0.8, XFADE + 0.45), t)
       if (it.place) {

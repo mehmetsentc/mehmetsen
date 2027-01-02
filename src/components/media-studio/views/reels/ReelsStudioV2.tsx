@@ -6,13 +6,14 @@
  * Ekranda tek ana üretim düğmesi alt çubuktadır; paylaşım ayrı bölümdür ve kendi onay adımlarını kullanır.
  */
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, Clapperboard, Gauge, RefreshCw, RotateCcw, Send, SlidersHorizontal, Star } from 'lucide-react'
+import { ArrowLeft, Check, Clapperboard, Gauge, RefreshCw, RotateCcw, Send, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import type { Mode } from '@/components/admin/social/ReelsStudio'
 import { TIER_TEXT } from '@/components/admin/social/reelsApi'
 import { shortChars } from '@/components/admin/social/TtsUsageMeters'
+import { developmentSeconds } from '@/lib/reels/developmentStory'
 import { reelTemplate } from '@/lib/reels/reelTemplates'
 import { Button, EmptyState, OverflowMenu, Popover, Progress, StepBar, Tabs, btn } from '../../ui'
 import { Fact, LockNote } from '../../ui/Columns'
@@ -65,14 +66,15 @@ const LANG: Record<string, string> = { tr: 'Türkçe', en: 'İngilizce', ru: 'Ru
 function OutputFacts({ c }: { c: ReelsCtl }) {
   const digest = c.mode === 'digest'
   const n = c.selected.length
+  const segs = c.selected.flatMap((x) => c.dev.segments[x.newsId] ?? [])
   const music = digest ? c.text.music[c.dMusic]?.[0] ?? 'Depodan parça' : c.musicTrackId ? c.tracks.find((t) => t.id === c.musicTrackId)?.name ?? 'Depodan parça' : c.text.music[c.music]?.[0] ?? c.music
   return (
     <section aria-label="Çıktı özeti" className="space-y-2 border-b border-[rgb(var(--border-subtle))] p-4">
       {digest ? (
         <>
-          <Fact label="Tahmini süre">{n >= 2 ? `${n * 30}–${n * 40} sn` : 'haber seçilince hesaplanır'}</Fact>
+          <Fact label="Tahmini süre">{n >= 2 ? c.dev.on ? `yaklaşık ${segs.length === n ? developmentSeconds(segs) : n * 20} sn` : `${n * 30}–${n * 40} sn` : 'haber seçilince hesaplanır'}</Fact>
           <Fact label="Hedef">hesap seçilmedi</Fact>
-          <Fact label="Anlatım">{c.dPersonaMode === 'single' ? 'tek ses' : 'haber türüne göre'}</Fact>
+          <Fact label="Anlatım">{c.dev.on || c.dPersonaMode === 'single' ? 'tek ses' : 'haber türüne göre'}</Fact>
         </>
       ) : (
         <>
@@ -110,9 +112,12 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
   const [manual, setManual] = useState<StepId | null>(null)
   const share = c.tab === 'share'
   // Plan onayı kaynağa ve metne bağlıdır: ikisinden biri değişirse yeniden onay ister; ses, müzik gibi ayarlar onayı düşürmez
-  const planKey = digest ? c.selected.map((n) => n.newsId).join() : `${c.picked?.newsId ?? ''}|${c.ownVideo?.id ?? ''}|${c.script.trim()}`
+  const dev = digest && c.dev.on
+  // gelişme haberinde onay metne de bağlıdır; metni olmayan plan onaylanamaz
+  const planKey = digest ? dev ? JSON.stringify(c.selected.map((n) => c.dev.segments[n.newsId] ?? n.newsId)) : c.selected.map((n) => n.newsId).join() : `${c.picked?.newsId ?? ''}|${c.ownVideo?.id ?? ''}|${c.script.trim()}`
   const [approvedKey, setApproved] = useState<string | null>(null)
-  const approved = ready && approvedKey === planKey
+  const unwritten = dev && !c.selected.every((n) => c.dev.segments[n.newsId])
+  const approved = ready && !unwritten && approvedKey === planKey
   const auto: StepId = rendering ? 'duzenle' : url && !stale ? 'kontrol' : !ready ? 'kaynak' : approved ? 'duzenle' : 'plan'
   useEffect(() => setManual(null), [auto])
   useEffect(() => {
@@ -129,9 +134,9 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
   const approve = () => (setApproved(planKey), setPane('right'))
   const name = c.customTpl ? c.customTpl.name : c.usedTpl ?? c.effectiveTpl ? reelTemplate((c.usedTpl ?? c.effectiveTpl)!).label : c.template === 'none' ? 'Şablonsuz düzen' : 'Kategori kartı'
   const status = digest
-    ? c.selected.length ? `${c.selected.length} / 7 haber seçili` : 'Haber seçilmedi'
+    ? c.selected.length ? `${c.selected.length} / ${c.dev.max} haber seçili` : 'Haber seçilmedi'
     : upload && !c.ownVideo ? 'Video seçilmedi' : c.picked ? c.picked.title : 'Haber seçilmedi'
-  const detail = rendering ? 'Üretim sürüyor' : stale ? 'Ayarlar değişti; güncel sonuç için yeniden üretin' : url ? 'Video hazır' : digest ? (c.selected.length < 2 ? 'En az 2 haber seçin' : approved ? c.dTitle : 'Akışı okuyup onaylayın') : !ready ? (upload && !c.ownVideo ? 'Soldan video seçin ya da yükleyin' : 'Soldan bir haber seçin') : approved ? name : 'Planı okuyup onaylayın; üretim onaydan sonra açılır'
+  const detail = rendering ? 'Üretim sürüyor' : stale ? 'Ayarlar değişti; güncel sonuç için yeniden üretin' : url ? 'Video hazır' : digest ? (c.selected.length < 2 ? 'En az 2 haber seçin' : approved ? c.dTitle : c.busy === 'write' ? 'Gelişme metni yazılıyor' : unwritten ? 'Önce gelişme metnini hazırlayın' : dev ? 'Metni okuyup onaylayın' : 'Akışı okuyup onaylayın') : !ready ? (upload && !c.ownVideo ? 'Soldan video seçin ya da yükleyin' : 'Soldan bir haber seçin') : approved ? name : 'Planı okuyup onaylayın; üretim onaydan sonra açılır'
   const produce = () => (digest ? c.buildDigest() : c.render(false))
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -178,8 +183,10 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
                 <Button icon={RefreshCw} disabled={!ready || !!c.busy} onClick={() => (digest ? c.buildDigest() : c.render(true))}>Yeniden üret</Button>
                 {share ? null : <Button variant="primary" icon={Send} onClick={openShare}>Yayın kontrolüne geç</Button>}
               </>
+            ) : ready && unwritten && !rendering ? (
+              <Button variant="primary" icon={Sparkles} busy={c.busy === 'write'} disabled={!!c.busy} onClick={c.dev.write}>{c.busy === 'write' ? 'Metin yazılıyor' : 'Gelişme metnini hazırla'}</Button>
             ) : ready && !approved && !rendering ? (
-              <Button variant="primary" icon={Check} disabled={!!c.busy} onClick={approve}>Planı onayla</Button>
+              <Button variant="primary" icon={Check} disabled={!!c.busy} onClick={approve}>{dev ? 'Metni onayla' : 'Planı onayla'}</Button>
             ) : (
               <Button variant="primary" icon={Clapperboard} busy={rendering} disabled={!ready || !!c.busy} onClick={produce}>{rendering ? 'Üretiliyor' : digest ? (c.selected.length >= 2 ? `Önizleme hazırla (${c.selected.length} haber)` : 'Önizleme hazırla') : 'Videoyu üret'}</Button>
             )}

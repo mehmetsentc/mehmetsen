@@ -3,10 +3,13 @@
  *      GET ?job=… → poll a background digest job.
  * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, cover?, personaMode?, personaId?, async? }
  *      → builds the multi-story reel (a spoken summary per story by the AI editor).
+ *      development: true → GELİŞME HABERİ: 2–12 stories of one event, told by the clock (segments = approved text).
+ *      action: 'write' → 202 { job }; only writes the development text (result: { plan }), no voice or video.
  *      async: true → 202 { job }; the studio polls ?job= (Cloudflare closes plain requests at 100 s).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { buildDigest, DIGEST_TITLES, listDigests, parseVideoSignature, type DigestOptions } from '@/lib/reels/digestService'
+import { readSegments } from '@/lib/reels/developmentStory'
+import { buildDigest, writeDevelopments, DIGEST_TITLES, listDigests, parseVideoSignature, type DigestOptions } from '@/lib/reels/digestService'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
 
@@ -46,7 +49,23 @@ export async function POST(request: Request) {
     personaMode: b.personaMode === 'perStyle' ? 'perStyle' : 'single',
     personaId: s(b.personaId),
     signature: parseVideoSignature(b.signature),
+    development: b.development === true,
     actorUid: auth.ctx.uid,
+  }
+  if (b.action === 'write') {
+    const job = await startReelJob({
+      jobId: reelJobId(null).replace(/^job_/, 'gwrite_'),
+      kind: 'render',
+      newsId: opts.newsIds[0] ?? '',
+      by: auth.ctx.uid,
+      run: async () => ({ result: { plan: await writeDevelopments(opts.newsIds) } }),
+    })
+    return json({ job }, 202)
+  }
+  if (opts.development && b.segments != null) {
+    const r = readSegments(b.segments, opts.newsIds)
+    if ('error' in r) return json({ error: r.error }, 400)
+    opts.segments = r.segments
   }
   // ARKA PLAN: yapay zekâ planı, seslendirme, medya ve render tek istekte 100 s'yi aşıyor (524)
   if (b.async === true) {

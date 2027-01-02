@@ -13,6 +13,8 @@ import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { storyCue } from './digestNarration'
+import { DEVELOPMENT_MAX, DEVELOPMENT_TITLE, developmentLabel, developmentLine, type DevelopmentPlan, type DevelopmentSegment } from './developmentStory'
+import { parseDevelopment, ruleDevelopment, developmentPrompt, type DevelopmentStory } from './developmentWriter'
 import { digestCoverVariant, digestLibraryMusic, saveDigestCover } from './digestExtras'
 import { parsePersonas, personaFor } from './personas'
 import { isReelMusic, isReelOutro, type ReelMusic, type ReelOutro } from './reelOptions'
@@ -43,6 +45,10 @@ export type DigestOptions = {
   personaId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad / @kullanıcı */
   signature?: VideoSignature | null
+  /** GELİŞME HABERİ: seçilen haberler tek olayın gelişmeleri olarak saat saat anlatılır */
+  development?: boolean
+  /** Editörün onayladığı gelişme metni; verilmezse üretim sırasında yazılır */
+  segments?: DevelopmentSegment[] | null
   actorUid: string
 }
 
@@ -62,8 +68,8 @@ export type DigestRecord = {
   kind?: 'skor'
 }
 
-export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null): string {
-  const list = [`${title} · ${dateLabel}`, headlines.map((h, i) => `${i + 1}. ${h}`).join('\n')]
+export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null, times?: string[]): string {
+  const list = [`${title} · ${dateLabel}`, headlines.map((h, i) => `${times?.[i] ? `${times[i]} ·` : `${i + 1}.`} ${h}`).join('\n')]
   if (!isPublicSiteClosed() && (!sig || sig.mode === 'nahaber')) return [...list, 'Haberlerin tamamı: https://www.nahaber.com', '#haber #NaHaber #gündem'].join('\n\n')
   const by = sig?.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
   return [...list, by, isPublicSiteClosed() ? DEFAULT_SHARE_TAGS.join(' ') : '#haber #gündem'].filter(Boolean).join('\n\n')
@@ -82,24 +88,58 @@ export function parseVideoSignature(v: unknown): VideoSignature {
   return { mode: 'nahaber' }
 }
 
-export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
-  if (!reelsEnabled()) throw new Error('reels: SOCIAL_REELS_ENABLED=false')
-  const ids = [...new Set(o.newsIds)].filter((x) => /^[A-Za-z0-9_-]{4,128}$/.test(x))
-  if (ids.length < 2 || ids.length > 7) throw new Error('reels: 2–7 haber seçin')
+/** Seçilen yayındaki haberler, seçim sırasıyla. */
+async function loadDigestSources(newsIds: string[], max: number) {
+  const ids = [...new Set(newsIds)].filter((x) => /^[A-Za-z0-9_-]{4,128}$/.test(x))
+  if (ids.length < 2 || ids.length > max) throw new Error(`reels: 2–${max} haber seçin`)
   const db = getAdminFirestore()
   const snaps = await db.getAll(...ids.map((id) => db.collection(Collections.NEWS).doc(id)))
   const policy = { alwaysUseMedia: (await getReelVoiceSettings()).alwaysUseMedia !== false }
+  const times: Array<number | null> = []
   const sources = snaps.map((s, i) => {
     if (!s.exists) throw new Error(`reels: haber bulunamadı (${ids[i]})`)
     const d = s.data() as Record<string, unknown>
     if (d.status !== 'published') throw new Error(`reels: haber yayında değil (${ids[i]})`)
+    times.push(typeof d.sourcePublishedAt === 'number' ? d.sourcePublishedAt : null)
     return reelSourceFromDoc(d, policy)
   })
+  return { ids, db, sources, times }
+}
+
+/**
+ * GELİŞME HABERİ metni: bütün bölümler tek çağrıda yazılır ki biri öbürünü tekrar etmesin. Yapay zekâ yanıt vermezse
+ * ya da yanıtı denetimden geçmezse haberlerin kendi özetleri kullanılır (`source: 'rules'`; ekranda söylenir).
+ */
+async function planDevelopments({ ids, sources, times }: Pick<Awaited<ReturnType<typeof loadDigestSources>>, 'ids' | 'sources' | 'times'>): Promise<DevelopmentPlan> {
+  const stories: DevelopmentStory[] = sources.map((s, i) => ({ newsId: ids[i]!, title: s.headline, summary: s.summary, body: s.body ?? '', sourceAt: times[i] ?? null }))
+  const { reelsEditorLlm } = await import('./directorLlm')
+  const llm = reelsEditorLlm()
+  if (llm) {
+    try {
+      const { system, user } = developmentPrompt(stories)
+      const plan = parseDevelopment(await llm(system, user), stories)
+      if (plan) return plan
+      console.warn('[reels] gelişme metni denetimden geçmedi')
+    } catch (err) {
+      console.warn('[reels] gelişme metni yazılamadı:', err instanceof Error ? err.message.slice(0, 160) : err)
+    }
+  }
+  return ruleDevelopment(stories)
+}
+
+/** Stüdyodaki «Gelişme metnini hazırla»: yalnız metin; ses ve video üretilmez. */
+export async function writeDevelopments(newsIds: string[]): Promise<DevelopmentPlan> {
+  return planDevelopments(await loadDigestSources(newsIds, DEVELOPMENT_MAX))
+}
+
+export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
+  if (!reelsEnabled()) throw new Error('reels: SOCIAL_REELS_ENABLED=false')
+  const loaded = await loadDigestSources(o.newsIds, o.development ? DEVELOPMENT_MAX : 7)
+  const { ids, db, sources } = loaded
   const settings = await getReelVoiceSettings()
   const personas = parsePersonas(settings.personas)
-  const title = (o.title?.trim() || 'Günün Öne Çıkanları').slice(0, 40)
   const dateLabel = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
-  const single = o.personaMode !== 'perStyle'
+  const single = !!o.development || o.personaMode !== 'perStyle'
   const anchor = personaFor(personas, 'haber', o.personaId)
 
   // seslendirmeden önce denetlenir: silinmiş müzik için ses kotası harcanmaz
@@ -109,16 +149,23 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
   const lines: string[] = []
   const tmps: string[] = []
   try {
+    const approved = o.development && o.segments?.length ? ids.map((id) => o.segments!.find((s) => s.newsId === id)) : []
+    const written = !o.development ? null : approved.length && approved.every(Boolean) ? { title: '', segments: approved as DevelopmentSegment[] } : await planDevelopments(loaded)
+    const segs = written?.segments ?? null
+    const title = (o.title?.trim() || written?.title || (segs ? DEVELOPMENT_TITLE : 'Günün Öne Çıkanları')).slice(0, 40)
     // metinler birlikte yazılır (sıra korunur); sesler kota için sırayla üretilir
-    const plans = await Promise.all(sources.map((src) => planReel(src, { digest: true, ...(single ? { personaId: anchor.id } : {}) })))
+    const plans = await Promise.all(sources.map((src, i) => planReel(src, { digest: true, ...(segs ? { voiceText: segs[i]!.text } : {}), ...(single ? { personaId: anchor.id } : {}) })))
     const sig = o.signature ?? { mode: 'nahaber' as const }
     const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
-    const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
+    // gelişme başlığı özel ad taşır («ABD-İran …»): küçük harfe çevrilmez
+    const introText = segs ? `${sigName ? `${sigName}. ` : ''}${title}.` : sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
     const outroText = sig.mode === 'nahaber' && !isPublicSiteClosed() ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
     const parts = sources.map((_, i) => {
       const plan = plans[i]!
       const p = single ? anchor : plan.persona
-      return { text: `${storyCue(i, sources.length)} ${plan.voiceText}`, timeoutMs: 90_000, choice: {
+      return { text: segs ? developmentLine(segs, i) : `${storyCue(i, sources.length)} ${plan.voiceText}`, timeoutMs: 90_000, choice: {
+        // editörün gördüğü gelişme metni aynen okunur
+        ...(segs ? { exact: true } : {}),
         voice: single ? p.voice : plan.voice,
         fallbackVoice: plan.fallbackVoice,
         rate: 1.0,
@@ -138,12 +185,13 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       // bülten sahnesi fotoğrafla çizilir: fotoğrafı olan haberin videosu indirilmez
       const { media, tmp } = await resolveReelMedia(src.imageUrl ? { ...src, videoUrl: null } : src, `${ids[i]}-d`)
       if (tmp) tmps.push(tmp)
-      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: voices[i]!, text })
+      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: voices[i]!, text, ...(segs ? { time: developmentLabel(segs, i) } : {}) })
       lines.push(text)
     }
     const r = await renderDigest({
       title,
       dateLabel,
+      ...(segs ? { unit: 'GELİŞME' } : {}),
       items,
       introVoiceWav: voices[sources.length]!,
       outroVoiceWav: voices[sources.length + 1]!,
@@ -167,7 +215,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       newsIds: ids,
       title,
       url: `https://storage.googleapis.com/${BUCKET}/videos/reels/digest_${id}.mp4`,
-      caption: digestCaption(title, dateLabel, sources.map((s) => s.headline), sig),
+      caption: digestCaption(title, dateLabel, sources.map((s) => s.headline), sig, segs?.map((_, i) => developmentLabel(segs, i))),
       seconds: r.seconds,
       createdAt: Date.now(),
       by: o.actorUid,
