@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { denyIfDocOutsideStaffScope } from '@/lib/cms/staffScopeHttp'
+import { draftConflictOf, seenAtOf } from '@/lib/editorial/draftConflict'
 import { newsDraftService } from '@/services/newsDraftService'
 
 export const runtime = 'nodejs'
@@ -19,18 +20,22 @@ export async function POST(request: Request, context: RouteContext) {
   const outOfScope = await denyIfDocOutsideStaffScope(admin, 'newsDrafts', id, 'publish')
   if (outOfScope) return outOfScope
   let reason: string | undefined
+  let seenAt: number | null = null
   try {
     const body = (await request.json()) as { reason?: string }
     reason = body.reason
+    seenAt = seenAtOf(body)
   } catch {
     // optional body
   }
 
   try {
-    await newsDraftService.rejectDraft(id, reason)
+    await newsDraftService.rejectDraft(id, reason, ...(seenAt == null ? [] : [seenAt]))
     return NextResponse.json({ ok: true })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Reject failed'
+    const conflict = draftConflictOf(message)
+    if (conflict) return NextResponse.json(conflict, { status: 409 })
     const status = message.includes('not found') ? 404 : 500
     return NextResponse.json({ error: message }, { status })
   }

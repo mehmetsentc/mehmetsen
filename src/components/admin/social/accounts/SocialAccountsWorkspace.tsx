@@ -468,7 +468,7 @@ export function SocialAccountsWorkspace() {
                   {useTable ? (
                     <AccountTable rows={g.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
                   ) : (
-                    <ul className={cn('gap-2', 'grid sm:grid-cols-2 2xl:grid-cols-3')}>
+                    <ul className={cn('gap-2', 'grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3')}>
                       {g.items.map((v) => (
                         <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
                       ))}
@@ -480,7 +480,7 @@ export function SocialAccountsWorkspace() {
           ) : useTable ? (
             <AccountTable rows={paged.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
           ) : (
-            <ul className={cn('gap-2', 'grid sm:grid-cols-2 2xl:grid-cols-3')} aria-label="Sosyal hesaplar">
+            <ul className={cn('gap-2', 'grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3')} aria-label="Sosyal hesaplar">
               {paged.items.map((v) => (
                 <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
               ))}

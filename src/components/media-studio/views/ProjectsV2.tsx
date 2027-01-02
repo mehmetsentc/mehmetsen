@@ -7,14 +7,17 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ArrowUpRight, Calendar, Check, Clapperboard, Cpu, Film, Folder, FolderInput, FolderPlus, Inbox, LayoutGrid, Layers, List, ListOrdered, ListVideo, Megaphone, Pencil, Play, Plus, Scissors, Settings2, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { mChip } from '@/components/admin/mobile/mobileUi'
 import { FOLDER_COLORS, colorOf, newFolderId, type FolderColor, type FolderOp, type FolderState } from '@/lib/media/projectFolders'
 import { fmtMs, type ProjectRow } from '@/components/admin/video/ProjectLibrary'
 import { StudioActions } from '../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, Note, OverflowMenu, Pill, SearchInput, Segmented, Skeleton } from '../ui'
 import { KindThumb } from '../ui/kind'
 import { KIND_META, filterIndex, fromProject, type DateRange, type IndexKind, type IndexRow } from '../projects/projectIndex'
+import { useGorevTasks } from './useGorevTasks'
 import { useOtherProjects } from '../projects/useOtherProjects'
-import { PROJECT_STATUS, dateTr } from './taskMeta'
+import { PROJECT_STATUS, dateTr, taskIcon } from './taskMeta'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useKeptState } from '@/lib/admin/keptState'
 
@@ -55,7 +58,12 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   const [range, setRange] = useKeptState<DateRange>('projeler:range', 'all')
   const [sort, setSort] = useKeptState<Sort>('projeler:sort', 'recent')
   const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [more, setMore] = useState(false)
   const router = useRouter()
+  // Telefon: «Üretimde» süren işleri gösterir; yalnız o sekme açıkken sorulur
+  const [live, setLive] = useState(false)
+  const jobs = useGorevTasks(visible && live)
+  const running = jobs.tasks?.filter((t) => t.status === 'running') ?? null
   const other = useOtherProjects(visible)
   const index = useMemo<IndexRow[] | null>(() => (rows ? [...rows.map(fromProject), ...(other.rows ?? [])] : null), [rows, other.rows])
   // Başlangıç'taki «Taslaklar» ve «Tamamlanan» kartları süzgeci adresle açar
@@ -73,7 +81,8 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   const dragging = useRef<string[]>([])
   useEffect(() => {
     try {
-      if (localStorage.getItem(VIEW_KEY) === 'list') setView('list')
+      const saved = localStorage.getItem(VIEW_KEY)
+      if (saved === 'list' || (!saved && window.innerWidth < 1024)) setView('list')
     } catch { /* saklama kapalı */ }
   }, [])
   const pickView = (v: 'grid' | 'list') => {
@@ -189,18 +198,41 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
 
   return (
     <div className="min-w-0">
-      {visible ? <StudioActions><Button icon={FolderPlus} onClick={() => open({ type: 'folder', id: null })}>Yeni klasör</Button></StudioActions> : null}
+      {visible ? <StudioActions><Button className="max-lg:hidden" icon={FolderPlus} onClick={() => open({ type: 'folder', id: null })}>Yeni klasör</Button></StudioActions> : null}
       <section aria-label="Projeler" className="min-w-0">
-        <div className="st-panel mb-3 flex flex-wrap items-center gap-2 p-2">
-          <SearchInput value={q} onChange={setQ} placeholder="Ara: proje adı, tür ya da kimlik" className="min-w-0 flex-1 basis-64" />
+        <div role="radiogroup" aria-label="Proje durumu" className="mb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] lg:hidden">
+          {([['all', 'Tümü'], ['draft', 'Taslak'], ['ready', 'Hazır']] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={!live && status === id} onClick={() => (setLive(false), setStatus(id))} className={mChip(!live && status === id)}>{label}</button>
+          ))}
+          <button type="button" role="radio" aria-checked={live} onClick={() => setLive(true)} className={mChip(live)}>Üretimde</button>
+        </div>
+        {live ? (
+          <div className="lg:hidden" role="status">
+            {jobs.error ? <ErrorState title="Süren işler okunamadı" text={jobs.error} onRetry={() => void jobs.load()} /> : !running ? <Skeleton className="h-24" /> : !running.length ? <p className="py-8 text-center text-[14px] text-[rgb(var(--color-muted))]">Şu anda süren üretim yok.</p> : (
+              <ul className="st-panel divide-y divide-[rgb(var(--border-subtle))]">
+                {running.map((t) => {
+                  const Icon = taskIcon(t)
+                  return <li key={t.id}><Link href={t.href} className="flex min-h-[72px] items-center gap-3 px-3 py-2"><Icon className="h-5 w-5 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="line-clamp-2 text-[15px] font-semibold">{t.title ?? t.label}</span><span className="st-meta block">{t.label} · {dateTr(t.startedAt)}’te başladı</span></span><Pill tone="info">Sürüyor</Pill></Link></li>
+                })}
+              </ul>
+            )}
+            <Link href="/admin/video?sekme=uretimler" className={cn(mChip(false), 'mt-3 w-full')}>Bütün üretimler</Link>
+          </div>
+        ) : null}
+        <div className={cn(live && 'max-lg:hidden')}>
+        <div className="st-panel mb-3 flex flex-wrap items-center gap-2 p-2 max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none">
+          <SearchInput value={q} onChange={setQ} placeholder="Proje ara: ad, tür ya da kimlik" className="min-w-0 flex-1 basis-64 max-lg:basis-40" />
+          <Button size="md" className="lg:hidden" aria-expanded={more} onClick={() => setMore((v) => !v)}>Süzgeçler</Button>
+          <div className={cn('contents', !more && 'max-lg:hidden')}>
           <Button size="md" variant="ghost" aria-pressed={!filtered} onClick={reset}>Tümü</Button>
           <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Durum" className="st-input w-auto"><option value="all">Durum: hepsi</option><option value="draft">Taslak</option><option value="ready">Tamamlandı</option><option value="error">Hata</option></select>
           <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Tür" className="st-input w-auto"><option value="all">Tür: hepsi</option>{(Object.keys(KIND_META) as IndexKind[]).map((k) => <option key={k} value={k}>{KIND_META[k].label}</option>)}</select>
           <select value={range} onChange={(e) => setRange(e.target.value as DateRange)} aria-label="Tarih" className="st-input w-auto"><option value="all">Tarih: hepsi</option><option value="today">Bugün</option><option value="week">Son 7 gün</option><option value="month">Son 30 gün</option></select>
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sıralama" className="st-input w-auto"><option value="recent">Son düzenlenen</option><option value="name">Ada göre</option><option value="length">Süreye göre</option></select>
           <Segmented label="Görünüm" value={view} onChange={pickView} options={[{ id: 'grid', label: <span className="sr-only">Izgara</span>, icon: LayoutGrid }, { id: 'list', label: <span className="sr-only">Liste</span>, icon: List }]} />
+          </div>
         </div>
-        <div aria-label="Klasörler" role="group" className="mb-4 flex flex-wrap items-center gap-2">
+        <div aria-label="Klasörler" role="group" className={cn('mb-4 flex flex-wrap items-center gap-2', !more && at === 'all' && 'max-lg:hidden')}>
           {places.map((p) => place(p.id, p.name, <p.icon className="h-4 w-4 shrink-0" aria-hidden="true" />))}
           {folders.folders.map((f) => (
             <span key={f.id} className="flex items-center">
@@ -208,6 +240,7 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
               {at === f.id ? <button type="button" aria-label={`${f.name} klasör ayarları`} title="Klasör ayarları" onClick={() => open({ type: 'folder', id: f.id })} className="st-icon-btn ml-1 h-9 w-9"><Settings2 aria-hidden="true" /></button> : null}
             </span>
           ))}
+          <button type="button" onClick={() => open({ type: 'folder', id: null })} className="st-chip lg:hidden"><FolderPlus className="h-4 w-4" aria-hidden="true" /> Yeni klasör</button>
           <span role="status" className="st-meta ml-auto">{shown ? `${shown.length} proje` : ''}{visible && rows && !other.rows ? ' · diğer stüdyolar okunuyor' : ''}</span>
         </div>
 
@@ -254,10 +287,10 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
         ) : (
           <ul className="st-panel overflow-hidden">
             {shown.map((r) => (
-              <li key={r.key} {...(r.project ? dragProps(r.project) : {})} className={cn('flex items-center gap-4 border-b border-[rgb(var(--border-subtle))] px-4 py-2.5 last:border-b-0', sel.has(r.key) && 'bg-[rgb(var(--st-info-soft))]')}>
+              <li key={r.key} {...(r.project ? dragProps(r.project) : {})} className={cn('flex items-center gap-4 border-b border-[rgb(var(--border-subtle))] px-4 py-2.5 last:border-b-0 max-lg:gap-3 max-lg:px-3', sel.has(r.key) && 'bg-[rgb(var(--st-info-soft))]')}>
                 {check(r) ?? <span className="w-[18px]" aria-hidden="true" />}
-                <button type="button" onClick={() => openIndex(r)} tabIndex={-1} aria-hidden="true"><KindThumb compact src={r.cover} icon={KIND_ICON[r.kind]} color={KIND_META[r.kind].color} label={KIND_META[r.kind].label} className="h-12 w-[84px] shrink-0 rounded-lg" /></button>
-                <div className="min-w-0 flex-1"><button type="button" onClick={() => openIndex(r)} className="st-h3 block max-w-full truncate text-left hover:underline">{r.title}</button><span className="st-meta flex items-center gap-2"><span className="shrink-0">{r.project?.size ?? KIND_META[r.kind].label}</span>{folderTag(r)}</span></div>
+                <button type="button" onClick={() => openIndex(r)} tabIndex={-1} aria-hidden="true"><KindThumb compact src={r.cover} icon={KIND_ICON[r.kind]} color={KIND_META[r.kind].color} label={KIND_META[r.kind].label} className="h-12 w-[84px] shrink-0 rounded-lg max-lg:w-14" /></button>
+                <div className="min-w-0 flex-1"><button type="button" onClick={() => openIndex(r)} className="st-h3 block max-w-full truncate text-left hover:underline max-lg:line-clamp-2 max-lg:whitespace-normal">{r.title}</button><span className="st-meta flex items-center gap-2"><span className="shrink-0">{r.project?.size ?? KIND_META[r.kind].label}</span>{folderTag(r)}</span><span className="st-meta flex flex-wrap items-center gap-x-2 lg:hidden"><span className={cn(r.status === 'ready' ? 'text-[rgb(var(--st-ok))]' : r.status === 'error' ? 'text-[rgb(var(--st-err))]' : undefined)}>{PROJECT_STATUS[r.status][0]}</span><span>{dateTr(r.updatedAt)}</span></span></div>
                 <span className="st-meta w-12 text-right tabular-nums max-md:hidden">{fmtMs(r.ms)}</span>
                 <span className="w-20 max-sm:hidden">{pill(r)}</span>
                 <span className="st-meta w-32 text-right max-xl:hidden">{dateTr(r.updatedAt)}</span>
@@ -266,6 +299,8 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
             ))}
           </ul>
         )}
+        </div>
+        <Button variant="primary" className="mt-4 w-full lg:hidden" icon={Plus} onClick={onCreate}>Yeni proje oluştur</Button>
       </section>
 
       <Drawer open={dialog?.type === 'rename'} onClose={() => setDialog(null)} title="Projeyi yeniden adlandır" footer={<><Button onClick={() => setDialog(null)}>Vazgeç</Button><Button variant="primary" busy={busy} disabled={!draft.trim()} onClick={() => dialog?.type === 'rename' && void run(() => onRename(dialog.row, draft))}>Kaydet</Button></>}>

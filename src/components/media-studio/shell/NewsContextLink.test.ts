@@ -11,8 +11,8 @@ describe('editörden kaynak habere dönüş', () => {
   it('adres var olan düzenleme sayfasına gider', () => {
     expect(newsEditHref('abc123XYZ')).toBe('/admin/news/abc123XYZ/edit')
     expect(existsSync(join(root, 'src/app/admin/news/[id]/edit/page.tsx'))).toBe(true)
-    // `/admin/news/<id>` adresinde sayfa yoktur: bağlantı oraya giderse 404 açılır.
-    expect(existsSync(join(root, 'src/app/admin/news/[id]/page.tsx'))).toBe(false)
+    // `/admin/news/<id>` telefonun haber ayrıntısıdır; editörler yine düzenleme sayfasına bağlanır.
+    expect(existsSync(join(root, 'src/app/admin/news/[id]/page.tsx'))).toBe(true)
   })
 
   it('kimlik adrese kaçışlı yazılır', () => {

@@ -453,7 +453,8 @@ const STORY_PROJECTS: StoryProject[] = [
     title: 'Kordon yürüyüş yolu — konu videosu',
     newsId: 'fx-news-001',
     plannedAt: T0 - 3 * HOUR,
-    scenes: [scene('sa01', 'Kordon yürüyüş yolu bugün yeniden açıldı.'), scene('sa02', 'Yol boyunca yeni oturma alanları yapıldı.'), scene('sa03', 'Açılışa yüzlerce kişi katıldı.')],
+    assets: ['egitim', 'dunya', 'asayis'].map((f, i) => ({ id: `as0${i + 1}`, kind: 'image' as const, source: 'news' as const, ref: `/reels/kartlar/${f}.jpg`, previewUrl: `/reels/kartlar/${f}.jpg`, name: `Haber görseli ${i + 1}`, durationMs: null, description: null, describeError: null, addedAt: T0 })),
+    scenes: ['Kordon yürüyüş yolu bugün yeniden açıldı.', 'Yol boyunca yeni oturma alanları yapıldı.', 'Açılışa yüzlerce kişi katıldı.'].map((t, i) => ({ ...scene(`sa0${i + 1}`, t), visual: { kind: 'asset' as const, assetId: `as0${i + 1}`, offsetMs: 0 } })),
   }),
   // çizimi başarısız olmuş proje (kenar durum)
   story(2, {
@@ -700,6 +701,20 @@ export const MEDIA_FIXTURE_ROUTES: FixtureRoute[] = [
     respond: ({ pathname }) => {
       const project = STORY_PROJECTS.find((p) => p.id === lastSeg(pathname))
       return project ? { json: { project } } : { status: 404, json: { error: 'Proje bulunamadı', code: 'not_found' } }
+    },
+  },
+  {
+    method: 'POST',
+    path: STORY_DETAIL,
+    note: 'Sahne projesini kaydet (yalnız bu sekmede)',
+    respond: ({ pathname, body }) => {
+      const i = STORY_PROJECTS.findIndex((p) => p.id === lastSeg(pathname))
+      if (i < 0) return { status: 404, json: { error: 'Proje bulunamadı', code: 'not_found' } }
+      const cur = STORY_PROJECTS[i]!
+      const { baseRev, editSession, editSeq, ...rest } = body as Partial<StoryProject> & { baseRev?: number; editSession?: string; editSeq?: number }
+      if (cur.edit && cur.edit.by !== editSession && cur.edit.rev !== baseRev) return { status: 409, json: { error: 'Bu proje başka bir pencerede değiştirildi', code: 'edit_conflict' } }
+      STORY_PROJECTS[i] = { ...cur, ...rest, edit: { rev: (cur.edit?.rev ?? 0) + 1, by: editSession ?? null, seq: editSeq ?? 0 }, updatedAt: Date.now() }
+      return { json: { project: STORY_PROJECTS[i] } }
     },
   },
   ...blockWrites(STORY_ANY, 'yazma kapalı (plan / çizim / görsel / paylaşım yok)'),

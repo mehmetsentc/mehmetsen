@@ -154,3 +154,19 @@ describe('AI yazımı yarıda kalırsa', () => {
     expect(trackedFrom(JOB, { ...d, heartbeatAt: null }, t, 840_000)?.status).toBe('running')
   })
 })
+
+describe('çift istek koruması (T02)', () => {
+  it('aynı requestId tek iş açar; süren haberler yeniden seçilemez, bitenler seçilebilir', async () => {
+    store.clear(); afterQueue.length = 0; written.length = 0; onWrite = null
+    const args = { store: { getRawArticle: async (id: string) => ({ id, title: id }) } as never, ids: ['a', 'b'], by: 'u1', requestId: 'r1' }
+    const [x, y] = await Promise.all([jobs.startAiWriteJob(args), jobs.startAiWriteJob(args)])
+    expect(x.jobId).toBe(y.jobId)
+    expect(afterQueue).toHaveLength(1)
+    expect([...(await jobs.activeAiWriteIds())].sort()).toEqual(['a', 'b'])
+    await afterQueue[0]!()
+    expect(written).toEqual(['a', 'b'])
+    expect((await jobs.activeAiWriteIds()).size).toBe(0)
+    // başka kullanıcı aynı kimliği gönderse de ayrı iştir
+    expect((await jobs.startAiWriteJob({ ...args, by: 'u2' })).jobId).not.toBe(x.jobId)
+  })
+})

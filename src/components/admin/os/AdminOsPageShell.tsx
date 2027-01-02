@@ -21,7 +21,7 @@ export function AdminOsPageShell({
 }) {
   const { active, work } = useStudioShell()
   return (
-    <div className={active && work ? 'lg:h-full' : undefined}>
+    <div className={active && work ? 'mobile-touch lg:h-full' : 'mobile-touch'}>
       <CMSHeader title={title} subtitle={subtitle} actions={actions} />
       <div className={cn(active && work ? STUDIO_WORK : cn('space-y-4', active ? STUDIO_CONTENT : 'p-4 md:p-6'))}>{children}</div>
     </div>

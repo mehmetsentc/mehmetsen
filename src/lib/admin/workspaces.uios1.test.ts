@@ -20,8 +20,8 @@ const APP = join(process.cwd(), 'src/app')
 const ROUTES = [...pageRoutes(join(APP, 'admin'), APP), ...pageRoutes(join(APP, 'social-studio'), APP)]
 
 describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
-  it('envanterdeki 137 yönetim sayfası taranır', () => {
-    expect(ROUTES.length).toBe(137)
+  it('envanterdeki 141 yönetim sayfası taranır', () => {
+    expect(ROUTES.length).toBe(141)
   })
 
   it('her yönetim sayfası tam bir çalışma alanına düşer', () => {

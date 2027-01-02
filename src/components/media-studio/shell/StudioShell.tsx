@@ -6,7 +6,7 @@
  */
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
@@ -30,10 +30,14 @@ export function StudioHandoffBar() {
   )
 }
 
+const MOBILE_TITLED = new Set(['/admin/video', '/admin/videos', '/admin/gorev-merkezi'])
+
 /** Sayfa başlığı: ad, açıklama, sayfanın kendi işlemleri (CMSHeader `actions`) ve alt sekmeler. */
 function StudioPageHead() {
   const { location, back, navigated, setActionsEl, work } = useStudioShell()
   const { can } = useCmsAuth()
+  const pathname = usePathname() ?? ''
+  const sekme = useSearchParams()?.get('sekme') ?? ''
   const tabsRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = tabsRef.current?.querySelector<HTMLElement>('[aria-current=page]')
@@ -43,20 +47,24 @@ function StudioPageHead() {
   const section = STUDIO_SECTIONS.find((s) => s.id === location?.section)
   const tabs = section ? visibleStudioTabs(section.id, can) : []
   const desc = studioDesc(location)
+  // Telefonda kütüphane ve şablon ekranları bütün bölümlerine kendi içinden gider; ikinci sekme şeridi yinelenmez.
+  const phoneOwnsTabs = pathname === '/admin/videos' || (pathname === '/admin/video' && sekme === 'sablonlar')
+  // Telefonda ekranın adı üst çubuktadır; burada ikinci kez yazılmaz.
+  const inBar = MOBILE_TITLED.has(pathname) && (pathname !== '/admin/video' || ['', 'projeler', 'sablonlar'].includes(sekme))
   return (
     <div data-studio-shell="" className={cn('shrink-0', work ? 'w-full px-4 sm:px-6' : STUDIO_GUTTER)}>
-      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-3', work ? 'min-h-14 py-2.5' : 'pb-4 pt-5 max-sm:pt-4')}>
+      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-3', work ? 'min-h-14 py-2.5' : 'pb-4 pt-5 max-sm:pt-4', inBar && 'max-lg:min-h-0 max-lg:pb-0 max-lg:pt-3')}>
         {location?.create && back ? (
-          <Link href={back.href} onClick={() => navigated(back.href)} title={`Geri: ${back.label}`} aria-label={`Geri: ${back.label}`} className="st-btn st-btn-secondary w-10 px-0"><ArrowLeft aria-hidden="true" /></Link>
+          <Link href={back.href} onClick={() => navigated(back.href)} title={`Geri: ${back.label}`} aria-label={`Geri: ${back.label}`} className="st-btn st-btn-secondary w-10 px-0 max-lg:w-11"><ArrowLeft aria-hidden="true" /></Link>
         ) : null}
-        <div className="min-w-0">
+        <div className={cn('min-w-0', inBar && 'max-lg:hidden')}>
           <h1 className={cn('st-h1 truncate', work && 'text-[20px] leading-7 max-sm:text-[18px]')}>{location?.title}</h1>
           {desc ? <p className="st-meta mt-0.5">{desc}</p> : null}
         </div>
-        <div ref={setActionsEl} data-studio-actions="" className="ml-auto flex min-w-0 flex-wrap items-center gap-2 empty:hidden max-sm:has-[input]:w-full" />
+        <div ref={setActionsEl} data-studio-actions="" className="ml-auto flex min-w-0 flex-wrap items-center gap-2 empty:hidden max-lg:mb-3 max-sm:has-[input]:w-full" />
       </div>
       {tabs.length > 1 ? (
-        <nav ref={tabsRef} aria-label={section?.label} className={cn('st-tabs', work ? 'mb-4' : 'mb-5')}>
+        <nav ref={tabsRef} aria-label={section?.label} className={cn('st-tabs', work ? 'mb-4' : 'mb-5', phoneOwnsTabs && 'max-lg:hidden')}>
           {tabs.map((t) => (
             <Link key={t.href} href={t.href} onClick={() => navigated(t.href)} aria-current={t.href === location?.tab ? 'page' : undefined}>{t.label}</Link>
           ))}

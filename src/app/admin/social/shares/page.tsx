@@ -35,7 +35,7 @@ export default function SocialAdminSharesPage() {
   // MOBILE-ADMIN-1: the «Paylaşım» tab on phones / tablets.
   const isMobile = useIsMobileAdminViewport()
   if (isMobile === null) return null
-  if (isMobile) return <MobileShares />
+  if (isMobile) return <Suspense fallback={null}><MobileShares /></Suspense>
   return (
     <AdminOsPageShell title="Paylaşımlar" subtitle="Hedef hesabı açıkça seçilen manuel yayın, yayın kayıtları ve belirsiz sonuçlar">
       <SocialAdminNav />

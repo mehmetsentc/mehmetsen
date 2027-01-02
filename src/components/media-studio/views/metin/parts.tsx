@@ -32,14 +32,14 @@ export function FrameStage({ ratio, children, footer, className }: { ratio: numb
 
 /* ── Tam ekran editör çerçevesi ── */
 /** Satırlar: üst çubuk · bildirimler · tezgâh · zaman çizelgesi. Hepsi ayrı satırdır; hiçbiri diğerinin üstüne binmez. */
-export function EditorFrame({ label, header, notices, children, timeline, locked }: { label: string; /** Kayıt sürerken düzenleme kapalıdır: dönen kayıt yeni değişikliği ezmesin. */ locked?: boolean; header: ReactNode; notices?: ReactNode; children: ReactNode; timeline?: ReactNode }) {
+export function EditorFrame({ label, header, notices, children, timeline, locked, flush }: { /** Telefon: kenar boşluğu yok */ flush?: boolean; label: string; /** Kayıt sürerken düzenleme kapalıdır: dönen kayıt yeni değişikliği ezmesin. */ locked?: boolean; header: ReactNode; notices?: ReactNode; children: ReactNode; timeline?: ReactNode }) {
   return (
-    <div role="dialog" aria-label={label} className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]">
+    <div role="dialog" aria-label={label} className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] max-lg:pt-[env(safe-area-inset-top)] max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)]">
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2">{header}</header>
       {notices}
-      <div inert={locked} className="min-h-0 flex-1 p-3">{children}</div>
+      <div inert={locked} className={cn('min-h-0 flex-1', !flush && 'p-3')}>{children}</div>
       {timeline ? (
-        <section inert={locked} aria-label="Zaman çizelgesi" data-timeline="" className="st-panel mx-3 mb-3 flex h-[218px] shrink-0 flex-col overflow-hidden [@media(max-height:780px)]:h-[176px] max-lg:h-[156px]">
+        <section inert={locked} aria-label="Zaman çizelgesi" data-timeline="" className="st-panel mx-3 mb-3 flex h-[218px] shrink-0 flex-col overflow-hidden [@media(max-height:780px)]:h-[176px] max-lg:!h-[236px]">
           {timeline}
         </section>
       ) : null}
@@ -48,9 +48,9 @@ export function EditorFrame({ label, header, notices, children, timeline, locked
 }
 export function EditorTitle({ value, onChange, onBack, backLabel, status, maxLength, label }: { value: string; onChange: (v: string) => void; onBack: () => void; backLabel: string; status: ReactNode; maxLength?: number; label: string }) {
   return (
-    <div className="flex min-w-0 flex-1 basis-[300px] items-center gap-2">
+    <div className="flex min-w-0 flex-1 basis-[300px] items-center gap-2 max-sm:basis-[200px]">
       <IconButton icon={ArrowLeft} label={backLabel} onClick={onBack} />
-      <input value={value} maxLength={maxLength} onChange={(e) => onChange(e.target.value)} aria-label={label} placeholder={label} className="h-10 min-w-0 max-w-[480px] flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 text-[16px] font-bold hover:border-[rgb(var(--color-border))] focus:border-[rgb(var(--border-strong))]" />
+      <input value={value} maxLength={maxLength} onChange={(e) => onChange(e.target.value)} aria-label={label} placeholder={label} className="h-10 max-lg:h-11 min-w-0 max-w-[480px] flex-1 truncate rounded-lg border border-transparent bg-transparent px-2 text-[16px] font-bold hover:border-[rgb(var(--color-border))] focus:border-[rgb(var(--border-strong))]" />
       {status}
     </div>
   )

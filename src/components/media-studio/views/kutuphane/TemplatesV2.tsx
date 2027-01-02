@@ -16,6 +16,7 @@ import { sticker } from '@/lib/edit/stickers'
 import { Button, Drawer, EmptyState, Note, SearchInput, btn } from '../../ui'
 import { KINDS, KIND_LABEL, SOUND_LABEL, TEMPLATES, categoriesOf, fold, type Tpl, type TplKind, type TplSound } from './templateData'
 import { useKeptState } from '@/lib/admin/keptState'
+import { PhoneTemplates, type PhoneTemplateFormat } from './PhoneTemplates'
 
 const STEP = 36
 const RECENT_KEY = 'nh_studio_tpl_recent'
@@ -103,6 +104,8 @@ export function TemplatesV2() {
   const [limit, setLimit] = useState(STEP)
   const [pickedKey, setPicked] = useState<string | null>(null)
   const [drawer, setDrawer] = useState(false)
+  const [format, setFormat] = useKeptState<PhoneTemplateFormat>('sablonlar:bicim', 'reel')
+  const [phonePick, setPhonePick] = useState<Tpl | null>(null)
   const [recent, setRecent] = useState<string[]>([])
   useEffect(() => setRecent(readRecent()), [])
 
@@ -133,16 +136,14 @@ export function TemplatesV2() {
       localStorage.setItem(RECENT_KEY, JSON.stringify(next))
     } catch { /* saklama kapalı */ }
   }
-  const pick = (t: Tpl) => {
-    setPicked(t.key)
-    if (window.innerWidth < 1024) setDrawer(true)
-  }
+  const pick = (t: Tpl) => setPicked(t.key)
   const reset = () => (setQ(''), setCat('all'), setSound('all'))
   const tall = kind === 'video' || kind === 'kart' || kind === 'efekt'
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
-      <section aria-label="Şablon listesi" className="min-w-0">
+      <PhoneTemplates art={(t) => <Art t={t} fonts={fonts} />} onOpen={(t) => (setPhonePick(t), setDrawer(true))} format={format} setFormat={setFormat} />
+      <section aria-label="Şablon listesi" className="min-w-0 max-lg:hidden">
         <div className="st-panel mb-4 flex flex-wrap items-center gap-2 p-2">
           <SearchInput value={q} onChange={setQ} placeholder={`${TEMPLATES[kind].length} şablonda ara`} label="Şablon ara" className="w-full min-[1400px]:w-auto min-[1400px]:flex-1" />
           <select aria-label="Şablon türü" value={kind} onChange={(e) => (setKind(e.target.value as TplKind), setCat('all'), setSound('all'), setPicked(null))} className="st-input w-[186px] max-sm:w-full">
@@ -188,8 +189,8 @@ export function TemplatesV2() {
         {panel ? <Detail key={panel.key} t={panel} play={Boolean(picked)} fonts={fonts} onUse={use} /> : <EmptyState compact icon={LayoutTemplate} title="Şablon seçin" />}
       </aside>
       <div className="lg:hidden">
-        <Drawer open={drawer && Boolean(picked)} onClose={() => setDrawer(false)} title="Şablon">
-          {picked ? <Detail t={picked} play fonts={fonts} onUse={use} /> : null}
+        <Drawer open={drawer && Boolean(phonePick)} onClose={() => setDrawer(false)} title="Şablon">
+          {phonePick ? <Detail t={phonePick} play fonts={fonts} onUse={use} /> : null}
         </Drawer>
       </div>
     </div>

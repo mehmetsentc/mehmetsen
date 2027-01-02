@@ -91,7 +91,7 @@ export const reportHandlers: Handler[] = [
       const today = todayTr()
       const month = today.slice(0, 7)
       const live = sql`NOT is_test`
-      const [everyProvider, hidden, accounts, creds, models, everyPolicy, balances, settings, services, openAlerts, t, m, all, byProvider, byService, units, costs, last, openEvents] = await Promise.all([
+      const [everyProvider, hidden, accounts, creds, models, everyPolicy, balances, settings, services, openAlerts, t, m, all, byProvider, byService, units, costs, last, openEvents, paidMonth] = await Promise.all([
         db.select().from(apiProviders), hiddenProviders(), db.select().from(apiProviderAccounts), db.select(credentialColumns).from(apiCredentials), db.select({ providerId: apiModels.providerId, freeStatus: apiModels.freeStatus }).from(apiModels),
         db.select().from(apiQuotaPolicies).where(eq(apiQuotaPolicies.enabled, true)), db.select().from(apiCreditBalances).orderBy(desc(apiCreditBalances.observedAt)).limit(300), store.getSettings(),
         db.select({ id: apiConnectedServices.id, name: apiConnectedServices.name }).from(apiConnectedServices), store.openAlertCount(),
@@ -102,6 +102,7 @@ export const reportHandlers: Handler[] = [
         store.rows<{ currency: string; actual: number; estimated: number; actual_rows: number }>(sql`SELECT currency, sum(cost_actual)::float8 AS actual, sum(cost_estimated)::float8 AS estimated, count(*) FILTER (WHERE cost_actual > 0)::int AS actual_rows FROM api_usage_daily WHERE currency <> '' AND to_char(day,'YYYY-MM') = ${month} GROUP BY 1`),
         store.rows<{ provider_id: string; created_at: string }>(sql`SELECT provider_id, created_at FROM api_usage_events WHERE provider_id IS NOT NULL AND status NOT IN ('DENIED','CACHE_HIT') ORDER BY created_at DESC LIMIT 1`),
         store.rows<{ status: string; n: number }>(sql`SELECT status, count(*)::int AS n FROM api_usage_events WHERE status IN ('RESERVED','UNCERTAIN') GROUP BY 1`),
+        store.rows<{ paid: number; rows: number }>(sql`SELECT coalesce(sum(requests) FILTER (WHERE NOT is_free),0)::int AS paid, count(*)::int AS rows FROM api_usage_daily WHERE ${live} AND provider_id <> '' AND to_char(day,'YYYY-MM') = ${month}`),
       ])
       const providers = everyProvider.filter((p) => !hidden.has(p.id))
       const policies = everyPolicy.filter((p) => !p.providerId || !hidden.has(p.providerId))
@@ -134,6 +135,8 @@ export const reportHandlers: Handler[] = [
         },
         open: { reserved: openEvents.find((e) => e.status === 'RESERVED')?.n ?? 0, uncertain: openEvents.find((e) => e.status === 'UNCERTAIN')?.n ?? 0 },
         units,
+        /** Ücretli sayılan istekler (bu ay, sınama hariç). Hiç kullanım kaydı yoksa 0 değil «ölçülmedi». */
+        paidCallsMonth: measuredCount(paidMonth[0]?.paid ?? 0, paidMonth[0]?.rows ?? 0),
         costs: { month, rows: costs.map((c) => ({ currency: c.currency, actual: c.actual_rows > 0 ? ({ value: c.actual, state: 'PROVIDER_CONFIRMED' } as Measured) : unknown, estimated: { value: c.estimated, state: 'ESTIMATED' } as Measured })) },
         credits: [...latest.values()].map((b) => ({ provider: name(accounts.find((a) => a.id === b.accountId)?.providerId ?? ''), kind: b.kind, unit: b.unit, granted: b.granted, recurring: b.recurring, remaining: { value: b.remaining, state: b.remaining === null ? 'UNKNOWN' : stale(b.observedAt) ? 'STALE' : b.source, at: b.observedAt.toISOString() }, renewsAt: b.renewsAt, expiresAt: b.expiresAt })),
         nearlyExhausted: quotaRows.filter((q) => q.ratio >= Math.min(...settings.quotaWarnPercents) / 100).sort((a, b) => b.ratio - a.ratio).slice(0, 10),

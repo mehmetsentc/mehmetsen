@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { customDates } from '@/lib/analytics/customRange'
 import { addTurkeyDays, turkeyDayBounds, turkeyYmdNow } from '@/lib/turkeyCalendar'
 
 export const runtime = 'nodejs'
@@ -86,7 +87,7 @@ function restoreDomain(key: string): string {
   return key.replace(/_/g, '.')
 }
 
-/** GET /api/admin/analytics?period=today|7d|30d */
+/** GET /api/admin/analytics?period=today|7d|30d — ya da ?from=YYYY-MM-DD&to=YYYY-MM-DD (en çok 92 gün) */
 export async function GET(request: Request) {
   const auth = await verifyCmsToken(request, 'analytics:read')
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -94,7 +95,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const rawPeriod = searchParams.get('period') ?? '7d'
   const period: Period = rawPeriod === 'today' || rawPeriod === '30d' ? rawPeriod : '7d'
-  const dates = dateRange(period)
+  const from = searchParams.get('from')
+  const to = searchParams.get('to')
+  const custom = from || to ? customDates(from, to) : null
+  if ((from || to) && !custom) return NextResponse.json({ error: 'Tarih aralığı geçersiz (en çok 92 gün, bugünden ileri olamaz)' }, { status: 400 })
+  const dates = custom ?? dateRange(period)
 
   try {
     const db = getAdminFirestore()
@@ -271,7 +276,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      period,
+      period: custom ? 'custom' : period,
       dates,
       totalViews,
       uniqueVisitors,

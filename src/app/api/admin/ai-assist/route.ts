@@ -41,7 +41,7 @@ import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
 import { NEWS_PRESENTATION_RULES, stripEditorialSection, stripSourceNotes, TOPIC_ONLY_RULES } from '@/lib/ai/editorial/newsPresentation'
-import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
+import { rewriteLengthRule, SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -399,6 +399,8 @@ export async function POST(request: Request) {
     storyLinks?: unknown[]
     /** Kaynağın özgün manşeti (formdaki başlık önceki AI başlığı olabilir) */
     sourceTitle?: string
+    /** Yeniden yazımda istek: kısalt ya da daha açık yaz (telefon AI ekranı) */
+    rewriteStyle?: string
   }
   try {
     body = await request.json() as {
@@ -417,6 +419,7 @@ export async function POST(request: Request) {
       newsId?: string
       storyLinks?: unknown[]
       sourceTitle?: string
+      rewriteStyle?: string
     }
   }
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
@@ -665,7 +668,7 @@ export async function POST(request: Request) {
       (mode === 'rewrite' || mode === 'publish-ready') && articleFormat !== 'column' && articleFormat !== 'analysis'
     const topicOnly = mode === 'create' && articleFormat !== 'column' && articleFormat !== 'analysis'
     const groundedSystemPrompt = fromSource
-      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, sourceFocusBlock(sourceHeadline, input), sourceLengthRule(input)].filter(Boolean).join('\n\n')
+      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, sourceFocusBlock(sourceHeadline, input), rewriteLengthRule(mode, body.rewriteStyle, input)].filter(Boolean).join('\n\n')
       : topicOnly
         ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, TOPIC_ONLY_RULES].filter(Boolean).join('\n\n')
         : finalSystemPrompt
@@ -708,7 +711,7 @@ export async function POST(request: Request) {
           if (left < 6_000) throw new Error('süre yetmedi')
           return callDeepSeekOnce(system, user, { timeoutMs: Math.min(FINAL_READ_EXTRA_MS, left), maxTokens: 1500 })
         },
-        { opinion: !fromSource, minWords: newsBodyFloor(input) }
+        { opinion: !fromSource, minWords: mode === 'rewrite' && body.rewriteStyle === 'kisalt' ? 0 : newsBodyFloor(input) }
       )
       if (read.applied.length) Object.assign(parsed, read.fields)
       finalReadDone = read.checked

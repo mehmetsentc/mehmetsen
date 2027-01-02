@@ -59,6 +59,7 @@ import {
   type TargetMin,
 } from '@/lib/story/storyProject'
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { useRouter } from 'next/navigation'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { useConfirm } from '@/components/media-studio/views/metin/parts'
 import { StoryEditorV2 } from '@/components/media-studio/views/metin/StoryEditorV2'
@@ -114,6 +115,12 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   const [ask, askNode] = useConfirm()
   const S = useStoryStudio(shell ? { ask } : {})
   const { p, draft, scenes, sel, busy, progress, cur, selIdx, timing, total, missing, problem, fresh, th } = S
+  const router = useRouter()
+  // «Video hikâye» ile gelindiyse çıktı o biçimde paylaşılır (?bicim=video_story)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('bicim') === 'video_story') S.setShareFmt('video_story')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [genOpen, setGenOpen] = useState(false)
   const [tool, setTool] = useState<Tool>('media')
   const [view, setView] = useState<'edit' | 'share'>('edit')
@@ -224,6 +231,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
     return (
       <>
       <StoryEditorV2
+        onPro={(id) => router.push(`/admin/video?e=${encodeURIComponent(id)}`)}
         opening={start.kind === 'project' && !opened}
         {...{ S, opened, unsaved, save, onExit, view, setView, showVideo, setShowVideo, groups, accQ, setAccQ, accFilter, setAccFilter, togglePick, chosenSummary }}
         matches={(a) => accMatches(a, accQ, accFilter, S.picked)}

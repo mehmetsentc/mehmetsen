@@ -16,7 +16,10 @@ import { AskDialog, clock, EditorFrame, EditorTitle, FrameStage, StagePanel, typ
 import { StoryTools, type StoryTool } from './StoryTools'
 import { SceneProps } from './SceneProps'
 import { StudioHelp } from './StudioHelp'
+import { ScenePlan } from './ScenePlan'
 import { StoryTimeline } from './StoryTimeline'
+import { PhoneStory } from './PhoneStory'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { StoryShareV2, type ShareCtl } from './StoryShareV2'
 
 const FORMATS = [{ id: 'vertical', label: '9:16' }, { id: 'horizontal', label: '16:9' }] as const
@@ -31,6 +34,8 @@ export interface StoryEditorCtl extends ShareCtl {
   unsaved: boolean
   save: () => Promise<void>
   onExit: () => void
+  /** Aynı sahnelerle açılan Kurgu projesine geçer */
+  onPro: (editId: string) => void
   view: 'edit' | 'share'
   setView: (v: 'edit' | 'share') => void
   showVideo: boolean
@@ -44,6 +49,8 @@ export function StoryEditorV2(c: StoryEditorCtl) {
   const [pane, setPane] = useState<Pane>('center')
   const [playing, setPlaying] = useState(false)
   const [guide, setGuide] = useState(false)
+  /** Telefon: sahne listesi yerine katmanlı çizelge */
+  const [layers, setLayers] = useState(false)
   // «1 dakikalık sürüm»: plan, yeni hedef süre taslağa işlendikten sonra başlar (yoksa eski süreyle planlanır).
   const [shorten, setShorten] = useState(false)
   useEffect(() => {
@@ -92,6 +99,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
     })
   }
   const sharing = c.view === 'share'
+  const phone = useIsMobileAdminViewport() === true
 
   if (!p || c.opening)
     return (
@@ -119,9 +127,9 @@ export function StoryEditorV2(c: StoryEditorCtl) {
         backLabel={sharing ? 'Düzenlemeye dön' : 'Stüdyoya dön'}
         status={unsaved ? <Pill tone="warn">Kaydedilmedi</Pill> : <Pill tone="ok">Kaydedildi</Pill>}
       />
-      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className={cn('flex flex-wrap items-center gap-2', !phone && 'max-sm:w-full')}>
         {unsaved ? <Button icon={Save} busy={busy === 'meta' || busy === 'scenes'} disabled={Boolean(busy)} onClick={() => void c.save()}>Kaydet</Button> : null}
-        {sharing ? (
+        {phone ? null : sharing ? (
           <Button onClick={() => c.setView('edit')}>Düzenlemeye dön</Button>
         ) : (
           <>
@@ -158,6 +166,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
         )}
         <OverflowMenu
           items={[
+            phone && !sharing ? { label: draft.format === 'vertical' ? 'Yatay (16:9) yap' : 'Dikey (9:16) yap', icon: RefreshCw, onSelect: () => S.setD({ format: draft.format === 'vertical' ? 'horizontal' : 'vertical' }) } : null,
             output ? { label: 'MP4 indir', icon: Download, onSelect: () => void window.open(output, '_blank', 'noopener') } : null,
             fresh && !busy ? { label: 'Yeniden üret', icon: RefreshCw, onSelect: () => void S.render() } : null,
             { label: 'Stüdyo rehberi', icon: BookOpen, onSelect: () => setGuide(true) },
@@ -175,6 +184,12 @@ export function StoryEditorV2(c: StoryEditorCtl) {
           {progress.pct != null ? <span className="w-40 shrink-0 max-sm:w-20"><Progress value={progress.pct} label="Üretim ilerlemesi" /></span> : null}
         </div>
       ) : null}
+      {S.conflict ? (
+        <Note tone="warn" className="mx-3 mt-3 shrink-0">
+          Bu proje başka bir pencerede değiştirildi; buradaki son değişiklikler kaydedilmedi.
+          <button type="button" className="ml-2 min-h-11 font-semibold underline" onClick={() => void S.reopen()}>Güncel hâlini aç</button>
+        </Note>
+      ) : null}
       {problem && scenes.length && !sharing ? <Note tone="warn" className="mx-3 mt-3 shrink-0">Üretmeden önce: {problem}</Note> : null}
       {p.render.status === 'failed' && p.render.error && !progress ? <Note tone="err" className="mx-3 mt-3 shrink-0">Son üretim tamamlanamadı: {p.render.error}</Note> : null}
     </>
@@ -189,6 +204,14 @@ export function StoryEditorV2(c: StoryEditorCtl) {
     return (
       <EditorFrame label="Videoyu paylaş" header={header} notices={notices}>
         <StoryShareV2 {...c} ratio={ratio} />
+        {extras}
+      </EditorFrame>
+    )
+
+  if (phone)
+    return (
+      <EditorFrame flush label="Video düzenleyici" locked={busy === 'meta' || busy === 'scenes'} header={header} notices={notices}>
+        <PhoneStory S={S} playing={playing} play={play} stop={() => setPlaying(false)} showVideo={showVideo} setShowVideo={setShowVideo} onShare={() => c.setView('share')} onPro={c.onPro} story={S.shareFmt === 'video_story'} />
         {extras}
       </EditorFrame>
     )
@@ -211,7 +234,13 @@ export function StoryEditorV2(c: StoryEditorCtl) {
     </>
   )
   return (
-    <EditorFrame label="Video düzenleyici" locked={busy === 'meta' || busy === 'scenes'} header={header} notices={notices} timeline={<StoryTimeline S={S} onSelect={() => setPlaying(false)} />}>
+    <EditorFrame label="Video düzenleyici" locked={busy === 'meta' || busy === 'scenes'} header={header} notices={notices} timeline={
+      <>
+        <div className={cn('flex min-h-0 flex-1 flex-col', layers && 'max-lg:hidden', 'lg:hidden')}><ScenePlan S={S} onOpen={() => (setPlaying(false), setPane('right'))} onLayers={() => setLayers(true)} /></div>
+        {layers ? <button type="button" onClick={() => setLayers(false)} className="min-h-11 shrink-0 border-b border-[rgb(var(--border-subtle))] px-4 text-left text-[14px] font-semibold text-[rgb(var(--text-link))] lg:hidden">Sahne planına dön</button> : null}
+        <div className={cn('flex min-h-0 flex-1 flex-col', !layers && 'max-lg:hidden')}><StoryTimeline S={S} onSelect={() => setPlaying(false)} /></div>
+      </>
+    }>
       <Workbench
         id="metin-editor"
         pane={pane}

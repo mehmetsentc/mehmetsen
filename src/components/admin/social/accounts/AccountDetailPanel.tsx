@@ -16,6 +16,7 @@ import { TURKISH_PROVINCES } from '@/constants/cities'
 import { accountFormatsLabel } from '@/components/admin/social/SocialAccountsPanel'
 import { PublishScopeEditor } from '@/components/social/PublishScopeEditor'
 import { categoriesText } from '@/components/social/CategoryPicker'
+import { geoLong } from '@/components/social/scopeText'
 import { socialApi, type SocialAccountRow, type SocialMe } from '@/components/social/socialClient'
 import { TARGET_BLOCKER_TEXT, type TargetBlocker } from '@/lib/social/accounts/capabilities'
 import { confirmDiscard, createLatestGuard, type AccountState } from '@/lib/social/accounts/accountListView'
@@ -53,23 +54,6 @@ const METHOD_TEXT: Record<string, string> = {
   threads_oauth: 'Threads OAuth',
   google_oauth: 'Google OAuth (YouTube)',
   tiktok_oauth: 'TikTok Login',
-}
-
-function geoLong(g: AutomationGeo): string {
-  switch (g.kind) {
-    case 'any':
-      return 'Tüm konumlar (konumu belirsiz haberler dahil)'
-    case 'national':
-      return 'Ulusal kategoriler (yerel, Kıbrıs, Dünya hariç)'
-    case 'world':
-      return 'Dünya haberleri'
-    case 'all_provinces':
-      return 'İl bilgisi olan tüm haberler'
-    case 'provinces':
-      return g.citySlugs.length ? g.citySlugs.map(provinceName).join(', ') : 'İl seçilmedi'
-    case 'districts':
-      return `${provinceName(g.citySlug)} · ${g.districtSlugs.length} ilçe`
-  }
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

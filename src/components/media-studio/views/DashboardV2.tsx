@@ -7,6 +7,8 @@
 import Link from 'next/link'
 import { ArrowRight, FolderOpen } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
+import { MobileStudioHome } from '@/components/admin/mobile/MobileStudioHome'
 import { STUDIO_JOBS_HREF, STUDIO_SAVED_REELS_HREF, visibleCreateGroups, visibleStudioSections, type StudioCreateId } from '@/media-studio/studioNav'
 import type { ProjectRow } from '@/components/admin/video/ProjectLibrary'
 import { useStudioShell } from '../shell/StudioShellContext'
@@ -30,6 +32,7 @@ const NEXT: Record<ProjectRow['status'], string> = { draft: 'Düzenle', ready: '
 export function DashboardV2({ visible, rows, loadError, onReload, onOpen, onCreate, goProjects }: { visible: boolean; rows: ProjectRow[] | null; loadError: string | null; onReload: () => void; onOpen: (r: ProjectRow) => void; onCreate: () => void; goProjects: () => void }) {
   const { can } = useCmsAuth()
   const { openCreate } = useStudioShell()
+  const isPhone = useIsMobileAdminViewport() === true
   const { tasks, error } = useGorevTasks(visible)
   const items = new Map(visibleCreateGroups(can).flatMap((g) => g.items).map((i) => [i.id, i.href]))
   const cards = CARDS.filter(([id]) => items.has(id))
@@ -46,8 +49,9 @@ export function DashboardV2({ visible, rows, loadError, onReload, onOpen, onCrea
     ...(saved ? [['İnceleme', '—', 'denetim', STUDIO_SAVED_REELS_HREF] as [string, string, string, string]] : []),
     ['Tamamlanan', projects('ready'), 'arşiv', '/admin/video?sekme=projeler&durum=tamam'],
   ]
+  if (isPhone) return <MobileStudioHome rows={rows} loadError={loadError} onReload={onReload} onOpen={onOpen} goProjects={goProjects} tasks={tasks} tasksError={error} />
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mobile-touch flex flex-col gap-4">
       <section className="st-panel flex flex-wrap items-center gap-4 px-5 py-4">
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="st-h2">Bir haber, fikir veya varlık seçin</h2>

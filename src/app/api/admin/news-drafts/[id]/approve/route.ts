@@ -6,6 +6,7 @@ import { denyIfDocOutsideStaffScope } from '@/lib/cms/staffScopeHttp'
 import { Collections, getAdminFirestore } from '@/lib/firebase/admin'
 import { revalidateHomeFeedCaches, revalidatePublishedNews } from '@/lib/revalidateHome'
 import { notifyPublishedArticle } from '@/lib/indexNow'
+import { draftConflictOf, seenAtOf } from '@/lib/editorial/draftConflict'
 import { newsDraftService } from '@/services/newsDraftService'
 
 export const runtime = 'nodejs'
@@ -25,7 +26,8 @@ export async function POST(request: Request, context: RouteContext) {
   if (outOfScope) return outOfScope
 
   try {
-    const result = await newsDraftService.approveDraft(id, { uid: admin.uid })
+    const seenAt = seenAtOf(await request.json().catch(() => null))
+    const result = await newsDraftService.approveDraft(id, { uid: admin.uid }, ...(seenAt == null ? [] : [{ seenAt }]))
     // Otomasyon işleri approveDraft içinde kalıcı yazıldı; burada yalnızca hemen başlatılır.
     startAfterResponse(() => startAutomationJobsForNews(result.newsId))
 
@@ -50,6 +52,8 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ ok: true, ...result })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Approve failed'
+    const conflict = draftConflictOf(message)
+    if (conflict) return NextResponse.json(conflict, { status: 409 })
     const status =
       message.includes('not found')
         ? 404

@@ -20,6 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { auth } from '@/lib/firebase/auth'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { cn } from '@/lib/utils'
 
 export type TargetPlatform = 'facebook' | 'instagram' | 'threads' | 'youtube'
@@ -129,6 +130,8 @@ export function ComposerTargetPicker({
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [dropped, setDropped] = useState<string[]>([])
   const [hideIrrelevant, setHideIrrelevant] = useHideIrrelevant()
+  const isPhone = useIsMobileAdminViewport() === true
+  const [find, setFind] = useState('')
   const formats = mode === 'both' ? 'post,story' : mode
   const valueRef = useRef(value)
   valueRef.current = value
@@ -194,6 +197,51 @@ export function ComposerTargetPicker({
   const allSelectable = platforms.reduce((n, p) => n + selectableIn(p).length, 0)
   const chosen = selectedLabels(value, state.options)
   const irrelevantCount = state.options.filter((o) => platforms.includes(o.platform) && isIrrelevantTarget(o)).length
+  const needle = find.trim().toLocaleLowerCase('tr')
+  const found = (o: TargetOption) => !needle || accountLabel(o).toLocaleLowerCase('tr').includes(needle)
+  const renderRow = (p: TargetPlatform, o: TargetOption) => {
+    const on = value[p].includes(o.accountId)
+    if (isPhone && o.selectable) {
+      return (
+        <label key={o.accountId} className={cn('flex min-h-[60px] cursor-pointer items-center gap-3 rounded-xl border bg-[rgb(var(--color-card))] px-3 py-2', on ? 'border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-[15px] font-medium text-[rgb(var(--color-text))]">{accountLabel(o)}</span>
+            <span className={cn('block text-[13px]', o.republish ? 'text-amber-800 dark:text-[#EDB64F]' : 'text-[rgb(var(--color-muted))]')}>{o.republish ? 'Daha önce paylaşıldı, yeniden gönderilecek' : o.matchReason ? `${o.matchReason} · Uygun` : 'Uygun'}</span>
+          </span>
+          <input type="checkbox" className="order-first" checked={on} onChange={() => toggle(p, o.accountId)} />
+        </label>
+      )
+    }
+    return (
+      <div key={o.accountId} className={cn('rounded-md px-1.5 py-1', on && 'bg-blue-50 dark:bg-blue-950/30')}>
+        <label className={cn('flex items-center gap-2 text-xs', o.selectable ? 'cursor-pointer' : 'opacity-60')}>
+          <input type="checkbox" disabled={!o.selectable} checked={on} onChange={() => toggle(p, o.accountId)} />
+          <span className="font-semibold text-[rgb(var(--color-text))]">{accountLabel(o)}</span>
+        </label>
+        {o.selectable && o.republish ? (
+          <p className="ml-5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Daha önce paylaşıldı · yeniden gönderilecek</p>
+        ) : null}
+        {o.selectable && o.matchReason ? (
+          <p className="ml-5 text-[11px] text-[rgb(var(--color-muted))]">Uygun: {o.matchReason}</p>
+        ) : null}
+        {!o.selectable && (
+          <p className="ml-5 text-[11px] text-amber-700 dark:text-amber-300">
+            {o.reason}
+            {o.reconnect && o.canManage && (
+              <>
+                {' · '}
+                <Link href={o.ownerKind === 'user' || o.ownerKind === 'publisher' ? '/settings/social' : '/admin/social/accounts'} className="font-semibold underline max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:text-[14px]">
+                  Yeniden bağla
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    )
+  }
+  /** Telefon: yalnız seçilebilen hesaplar listelenir; ötekiler nedeniyle birlikte tek satırda katlı durur. */
+  const closed = isPhone ? state.options.filter((o) => platforms.includes(o.platform) && !o.selectable) : []
   return (
     <div className="space-y-2" aria-label="Hedef hesaplar">
       {!any && (
@@ -214,7 +262,7 @@ export function ComposerTargetPicker({
           </ul>
         </div>
       )}
-      {irrelevantCount > 0 && (
+      {irrelevantCount > 0 && !isPhone && (
         <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[11px]">
           <input type="checkbox" checked={hideIrrelevant} onChange={(e) => setHideIrrelevant(e.target.checked)} />
           <span className="font-semibold text-[rgb(var(--color-text))]">İlgisiz hesapları gizle</span>
@@ -223,7 +271,16 @@ export function ComposerTargetPicker({
           </span>
         </label>
       )}
-      {allSelectable > 1 && (
+      {isPhone && allSelectable > 1 ? (
+        <div className="space-y-2">
+          <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Hesap adı ara" placeholder="Hesap adı ara" className="h-12 w-full rounded-[10px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[16px]" />
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 text-[15px]">
+            Uygun {allSelectable} hesabın tümünü seç
+            <input type="checkbox" className="order-first" checked={count === allSelectable} onChange={(e) => (e.target.checked ? selectAll() : onChange({ facebook: [], instagram: [], threads: [], youtube: [] }))} />
+          </label>
+        </div>
+      ) : null}
+      {allSelectable > 1 && !isPhone && (
         <div className="flex items-center gap-2 text-[11px]">
           <button type="button" onClick={selectAll} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 font-bold text-white">
             Uygun hepsini seç ({allSelectable})
@@ -236,54 +293,35 @@ export function ComposerTargetPicker({
         </div>
       )}
       {platforms.map((p) => {
-        const opts = state.options.filter((o) => o.platform === p && !(hideIrrelevant && isIrrelevantTarget(o)))
+        const opts = state.options.filter((o) => o.platform === p && (isPhone ? o.selectable && found(o) : !(hideIrrelevant && isIrrelevantTarget(o))))
         if (opts.length === 0) return null
         const sel = selectableIn(p)
         const allOn = sel.length > 0 && sel.every((id) => value[p].includes(id))
         return (
-          <fieldset key={p} className="space-y-0.5">
-            <legend className="flex w-full items-center justify-between text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-              <span>{PLATFORM_NAME[p]} {value[p].length > 0 ? `· ${value[p].length} seçili` : '· seçilmezse bu platformda paylaşılmaz'}</span>
-              {sel.length > 1 && (
+          <fieldset key={p} className={isPhone ? 'space-y-2' : 'space-y-0.5'}>
+            <legend className={cn('flex w-full items-center justify-between', isPhone ? 'pb-1 text-[15px] font-semibold text-[rgb(var(--color-text))]' : 'text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]')}>
+              <span>{isPhone ? `${PLATFORM_NAME[p]} · ${sel.length} uygun${value[p].length ? `, ${value[p].length} seçili` : ''}` : `${PLATFORM_NAME[p]} ${value[p].length > 0 ? `· ${value[p].length} seçili` : '· seçilmezse bu platformda paylaşılmaz'}`}</span>
+              {sel.length > 1 && !isPhone && (
                 <button type="button" onClick={() => onChange({ ...value, [p]: allOn ? [] : sel })} className="normal-case text-blue-700 underline dark:text-blue-300">
                   {allOn ? 'Hiçbiri' : `Tümü (${sel.length})`}
                 </button>
               )}
             </legend>
-            {opts.map((o) => {
-              const on = value[p].includes(o.accountId)
-              return (
-                <div key={o.accountId} className={cn('rounded-md px-1.5 py-1', on && 'bg-blue-50 dark:bg-blue-950/30')}>
-                  <label className={cn('flex items-center gap-2 text-xs', o.selectable ? 'cursor-pointer' : 'opacity-60')}>
-                    <input type="checkbox" disabled={!o.selectable} checked={on} onChange={() => toggle(p, o.accountId)} />
-                    <span className="font-semibold text-[rgb(var(--color-text))]">{accountLabel(o)}</span>
-                  </label>
-                  {o.selectable && o.republish ? (
-                    <p className="ml-5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Daha önce paylaşıldı · yeniden gönderilecek</p>
-                  ) : null}
-                  {o.selectable && o.matchReason ? (
-                    <p className="ml-5 text-[11px] text-[rgb(var(--color-muted))]">Uygun: {o.matchReason}</p>
-                  ) : null}
-                  {!o.selectable && (
-                    <p className="ml-5 text-[11px] text-amber-700 dark:text-amber-300">
-                      {o.reason}
-                      {o.reconnect && o.canManage && (
-                        <>
-                          {' · '}
-                          <Link href={o.ownerKind === 'user' || o.ownerKind === 'publisher' ? '/settings/social' : '/admin/social/accounts'} className="font-semibold underline">
-                            Yeniden bağla
-                          </Link>
-                        </>
-                      )}
-                    </p>
-                  )}
-                </div>
-              )
-            })}
+            {opts.map((o) => renderRow(p, o))}
           </fieldset>
         )
       })}
-      {any && (
+      {isPhone && any && allSelectable === 0 ? <p className="text-[rgb(var(--color-text))]">Bu haber için uygun hesap yok.</p> : null}
+      {closed.length > 0 && (
+        <details className="rounded-md border border-[rgb(var(--color-border))] px-3">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-[14px] text-[rgb(var(--color-muted))]">
+            <span>{closed.length} kapsam dışı hesap gizli</span>
+            <span className="text-[rgb(var(--text-link))]">Nedenini gör</span>
+          </summary>
+          <div className="pb-2">{closed.map((o) => renderRow(o.platform, o))}</div>
+        </details>
+      )}
+      {any && !isPhone && (
         <div className="rounded-md bg-[rgb(var(--color-surface))] px-2 py-1.5 text-[11px]">
           <p className="font-semibold text-[rgb(var(--color-text))]">Seçilen uygun hesaplar: {count} hedef</p>
           {chosen.length > 0 ? (

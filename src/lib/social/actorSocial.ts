@@ -459,11 +459,19 @@ export function historyTitlesFromJobs(jobs: ReadonlyArray<{ newsId: string; news
 export async function historyForActor(actor: SocialActor, accountId: string | null, opts: { titles?: boolean } = {}) {
   const accounts = (await listAccountsForActor(actor)).filter((a) => canPublishToAccount(actor, a.ownership))
   const ids = accountId ? accounts.filter((a) => a.id === accountId).map((a) => a.id) : accounts.map((a) => a.id)
-  if (ids.length === 0) return { records: [], jobs: [] }
+  if (ids.length === 0) return { records: [], jobs: [], completeSince: 0 }
   const col = getAdminFirestore().collection(Collections.SOCIAL_PUBLISH_RECORDS)
-  const snaps = await Promise.all(ids.slice(0, 20).map((id) => col.where('accountId', '==', id).limit(30).get()))
-  const records = snaps
+  // Çok hesapta hesap hesap okumak ilk 20 dışını hiç göstermiyordu: en yeni kayıtlar tek sorguyla okunur (en çok 300; eskiden 600)
+  const many = ids.length > 20
+  const allowed = new Set(ids)
+  const snaps = many ? [await col.orderBy('updatedAt', 'desc').limit(300).get()] : await Promise.all(ids.map((id) => col.where('accountId', '==', id).limit(30).get()))
+  const read = snaps
     .flatMap((s) => s.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as Record<string, unknown>))
+  const oldestRead = many && read.length >= 300 ? Number(read[read.length - 1]!.updatedAt ?? 0) : 0
+  // Sıralamasız hesap sorgusu sınıra dayandıysa hangi kayıtların eksik olduğu bilinmez
+  const unknownGap = !many && snaps.some((s) => s.docs.length >= 30)
+  const all = read
+    .filter((d) => allowed.has(String(d.accountId ?? '')))
     .map((d) => ({
       newsId: String(d.newsId ?? ''),
       accountId: String(d.accountId ?? ''),
@@ -478,16 +486,18 @@ export async function historyForActor(actor: SocialActor, accountId: string | nu
       tiktokStatus: tiktokStatusOf(d.tiktokStatus),
     }))
     .sort((x, y) => y.updatedAt - x.updatedAt)
-    .slice(0, 100)
+  const records = all.slice(0, 100)
+  /** Bu andan sonrası eksiksizdir; null = bilinmiyor. Ekran eksik sayıyı kesin göstermesin diye. */
+  const completeSince = unknownGap ? null : Math.max(oldestRead, all.length > 100 ? records[99]!.updatedAt : 0)
   const jobs = await listRecentJobs({ since: Date.now() - 7 * 86_400_000, limit: 200, accountIds: new Set(ids) })
   // Başlık yalnız isteyen ekrana (`titles`) eklenir; başlık göstermeyen çağıranlar ek okuma ödemez.
   // Sıra: (1) aynı yanıttaki otomasyon işlerinin başlığı — 0 okuma, (2) süreç belleği — 0 okuma,
   // (3) kalanlar için yalnız `title` alanıyla tek toplu okuma. Okunamazsa null; kimlik başlık sayılmaz.
-  if (!opts.titles) return { records, jobs }
+  if (!opts.titles) return { records, jobs, completeSince }
   const known = historyTitlesFromJobs(jobs)
   const rest = records.map((r) => r.newsId).filter((id) => id && !known.has(id))
-  const read = rest.length
+  const titles = rest.length
     ? await import('./studio/library').then((m) => m.newsTitles(rest)).then((r) => r.titles).catch(() => new Map<string, string | null>())
     : new Map<string, string | null>()
-  return { records: records.map((r) => ({ ...r, newsTitle: known.get(r.newsId) ?? read.get(r.newsId) ?? null })), jobs }
+  return { records: records.map((r) => ({ ...r, newsTitle: known.get(r.newsId) ?? titles.get(r.newsId) ?? null })), jobs, completeSince }
 }

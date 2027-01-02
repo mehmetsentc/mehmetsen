@@ -120,7 +120,7 @@ export function SocialShell({ title, crumbs, accountId, children, work }: { acti
   useAdminShellCounts(useNavTotals())
   return (
     <div data-sosyal="" className={cn('flex min-w-0 flex-col', work && 'min-h-0 flex-1')}>
-      <div data-admin-pagehead="" className="flex min-h-[56px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-4 py-2 sm:px-6">
+      <div data-admin-pagehead="" className={cn('flex min-h-[56px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-4 py-2 sm:px-6', (accountId || !crumbs?.length) && 'max-lg:hidden')}>
         <div className={cn('min-w-0 flex-1', !crumbs?.length && 'max-lg:hidden')}>
           {crumbs?.length ? (
             <nav aria-label="Konum" className={cn('flex min-w-0 items-center gap-1 text-[12.5px] leading-4', muted)}>

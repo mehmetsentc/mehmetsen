@@ -12,6 +12,7 @@
  *   scene i starts at S_i = Σ_{j<i} (L_j − XF)          (xfade overlap XF)
  *   voice i starts at S_i + LEAD
  */
+import type { EditRev } from '@/lib/drafts/editRev'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
@@ -583,6 +584,8 @@ export interface StoryProject {
   scenes: StoryScene[]
   plannedAt: number | null
   render: RenderState
+  /** Taslak sürümü: iki pencere birbirinin sahnelerini sessizce ezmesin (editRev.ts) */
+  edit?: EditRev
   createdBy: string
   createdAt: number
   updatedAt: number

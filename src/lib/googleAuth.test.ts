@@ -11,6 +11,10 @@ vi.mock('firebase/auth', () => {
         idToken,
         accessToken,
       }))
+      params: Record<string, string> = {}
+      setCustomParameters(params: Record<string, string>) {
+        this.params = params
+      }
     },
     signInWithPopup: vi.fn(),
     signInWithRedirect: vi.fn(),
@@ -54,6 +58,8 @@ describe('googleAuth provider handler', () => {
     const result = await signInWithGoogle(dummyAuth)
     expect(signInWithPopup).toHaveBeenCalledTimes(1)
     expect(result).toBe(mockUserCred)
+    // Yanlış hesapla sessiz giriş olmasın: hesap seçimi her seferinde sorulur.
+    expect(vi.mocked(signInWithPopup).mock.calls[0][1]).toMatchObject({ params: { prompt: 'select_account' } })
   })
 
   it('uses NativeGoogleSignIn plugin and Firebase signInWithCredential on Capacitor environment', async () => {

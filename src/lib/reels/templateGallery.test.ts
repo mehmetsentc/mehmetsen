@@ -40,3 +40,12 @@ describe('ŞABLON GALERİSİ', () => {
     expect(GALLERY_ITEMS.find((x) => x.id === 'altyazili')).toMatchObject({ voice: false, original: false })
   })
 })
+
+describe('videoTemplateProblem', () => {
+  it('hikâyeye uzun orijinal video, videosuz habere video isteyen şablon uygun değildir', async () => {
+    const { videoTemplateProblem } = await import('./templateGallery')
+    expect(videoTemplateProblem('video_story', { id: 'auto', needsVideo: false }, 0)).toBeNull()
+    expect(videoTemplateProblem('reel', { id: 'auto', needsVideo: true }, 0)).toMatch(/video yok/)
+    expect(videoTemplateProblem('reel', { id: 'auto', needsVideo: true }, 1)).toBeNull()
+  })
+})

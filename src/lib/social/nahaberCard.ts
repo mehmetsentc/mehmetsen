@@ -63,12 +63,13 @@ async function cardAccent(d: Record<string, unknown>, breaking: boolean): Promis
   }
 }
 
-export async function nahaberThemeCard(
+/** Kartın kendisi (JPEG). Yayın bunu yükler; önizleme aynı çizimi yüklemeden gösterir. Çizilemezse null. */
+export async function renderNahaberThemeCard(
   newsId: string,
   imageUrl: string,
   kind: 'post' | 'story',
   context?: { title?: string; summary?: string; categoryId?: string; isBreaking?: boolean },
-): Promise<string | null> {
+): Promise<Buffer | null> {
   const root = process.cwd()
   if (!assetsReady(root)) return null
   if (!(await postThemeIsNahaber())) return null
@@ -88,7 +89,7 @@ export async function nahaberThemeCard(
     const { getCategoryLabel } = await import('@/lib/newsMapper')
     const { renderHeadlineCard } = await import('@/lib/reels/headlineCard')
     const breaking = context?.isBreaking ?? (d.isBreaking === true || categoryId === 'son-dakika')
-    const jpg = await renderHeadlineCard(
+    return await renderHeadlineCard(
       {
         headline,
         summary: str(context?.summary) || str(d.socialStorySummary) || str(d.summary) || str(d.spot) || null,
@@ -102,11 +103,26 @@ export async function nahaberThemeCard(
       kind,
       { root },
     )
+  } catch (err) {
+    console.warn(`[nahaberCard] ${kind} card failed — ${newsId}:`, safeErrorText(err))
+    return null
+  }
+}
+
+export async function nahaberThemeCard(
+  newsId: string,
+  imageUrl: string,
+  kind: 'post' | 'story',
+  context?: { title?: string; summary?: string; categoryId?: string; isBreaking?: boolean },
+): Promise<string | null> {
+  const jpg = await renderNahaberThemeCard(newsId, imageUrl, kind, context)
+  if (!jpg) return null
+  try {
     const url = await uploadSocialImage(jpg, newsId, `${newsId}-nh-${kind}.jpg`, accountMarkMeta(kind === 'post' ? 'gonderi' : 'hikaye'))
     if (url) console.log(`[nahaberCard] ${kind} card uploaded — ${newsId}`)
     return url
   } catch (err) {
-    console.warn(`[nahaberCard] ${kind} card failed — ${newsId}:`, safeErrorText(err))
+    console.warn(`[nahaberCard] ${kind} card upload failed — ${newsId}:`, safeErrorText(err))
     return null
   }
 }

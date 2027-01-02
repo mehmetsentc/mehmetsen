@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
@@ -295,6 +295,22 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     void load()
   }, [load])
 
+  /** Telefon filtresi: seçimler uygulanmadan önce eşleşen haber sayısı (tek satırlık okuma). */
+  const countFor = useCallback(
+    async (patch: Record<string, string | null>): Promise<number | null> => {
+      const p = new URLSearchParams(searchParams.toString())
+      for (const [k, v] of Object.entries(patch)) {
+        if (v) p.set(k, v)
+        else p.delete(k)
+      }
+      p.set('page', '1')
+      p.set('pageSize', '1')
+      const r = await loadAdminJson<ListResponse>(`/api/admin/crawler/articles?${qsFrom(p)}`, { headers: await authHeaders() })
+      return r.ok ? (r.data.total ?? null) : null
+    },
+    [searchParams]
+  )
+
   // arka plan AI yazımı bitince listeyi tazele (durumlar «yazıldı» olur)
   useEffect(() => {
     const onDone = (e: Event) => {
@@ -367,6 +383,10 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     }
   }, [detailId])
 
+  /** Onay penceresi başına tek istek kimliği: yeniden gönderilirse sunucu aynı işi döner. */
+  const aiRequest = useRef<string | null>(null)
+  const aiSending = useRef(false)
+
   function activeFilter() {
     return {
       search: searchParams.get('search'),
@@ -393,12 +413,14 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
 
   function openAiPublishConfirm(singleId?: string) {
     if (aiPublishDisabled) return
+    aiRequest.current = crypto.randomUUID()
     setSingleAiPublishId(singleId ?? null)
     setConfirmAiPublish(true)
   }
 
   async function runAiEnqueue() {
-    if (busyBulk) return
+    if (busyBulk || aiSending.current) return
+    aiSending.current = true // çift dokunma: durum yeniden çizilmeden ikinci istek çıkmasın
     const singleId = singleAiPublishId
     setBusyBulk(true)
     try {
@@ -412,6 +434,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           ids: singleId ? [singleId] : selection.mode === 'matching' ? [] : selection.ids,
           filter: activeFilter(),
           background: true,
+          requestId: aiRequest.current,
         }),
       })
       const body = await parseApiResponse<
@@ -421,6 +444,8 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
       if (body.job?.jobId) {
         window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: body.job.jobId } }))
         toast.success(`${body.queued ?? 0} haber arka planda yazılıyor — hazır oldukça bildirim gelecek`, { duration: 5000 })
+        const skipped = (body.blocked ?? []).filter((r) => !r.error?.startsWith('Aynı haber'))
+        if (skipped.length) toast(`${skipped.length} haber atlandı: ${[...new Set(skipped.map((r) => r.error))].join(', ')}`, { duration: 7000 })
         if (body.blocked?.length) offerSameStoryOverride({ ...body, results: body.blocked })
       } else {
         // seçimin hepsi atlandıysa sunucu iş açmadan sonucu döner
@@ -432,6 +457,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Kuyruğa eklenemedi')
     } finally {
+      aiSending.current = false
       setBusyBulk(false)
       closeAiPublishConfirm()
     }
@@ -523,7 +549,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     }
   }
 
-  async function openManual(id: string) {
+  async function openManual(id: string, place?: { categoryId: string; citySlug: string }) {
     if (busyId) return
     setBusyId(id)
     try {
@@ -534,7 +560,9 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
       })
       const body = (await res.json()) as { error?: string; editPath?: string; publicPath?: string; published?: boolean }
       if (!res.ok) throw new Error(body.error || 'Açılamadı')
-      if (body.editPath) router.push(body.editPath)
+      // Telefonda seçilen kategori ve il editörde hazır gelir; kaydetmeden habere yazılmaz
+      const q = new URLSearchParams(place ? { ...(place.categoryId ? { kategori: place.categoryId } : {}), il: place.citySlug } : {}).toString()
+      if (body.editPath) router.push(q && !body.published ? `${body.editPath}?${q}` : body.editPath)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Açılamadı')
     } finally {
@@ -916,7 +944,16 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           media={detailMedia}
           busy={busyId === detail.id}
           onClose={closeDrawer}
-          onManual={() => void openManual(detail.id)}
+          onManual={(place) => void openManual(detail.id, place)}
+          onAiWrite={
+            !aiPublishDisabled && !busyBulk && (queue === 'active' || queue === 'ai_queue') && isRawArticleAiPublishEligible(detail.editorialStatus)
+              ? () => {
+                  const id = detail.id
+                  closeDrawer()
+                  openAiPublishConfirm(id)
+                }
+              : undefined
+          }
         />
       ) : null}
       <RejectReasonModal
@@ -997,6 +1034,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
             source: searchParams.get('source') || '',
             hasImage: searchParams.get('hasImage') || '',
             when: searchParams.get('when') || '',
+            qualityStatus: searchParams.get('qualityStatus') || '',
           }}
           categories={data?.categories || []}
           cities={data?.cities || []}
@@ -1008,6 +1046,9 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           busyBulk={busyBulk}
           selectedIds={selection.mode === 'matching' ? visibleIds : selection.ids}
           selectedCount={count}
+          matchingMode={selection.mode === 'matching'}
+          onSelectMatching={() => setConfirmMatch(true)}
+          countFor={countFor}
           onToggleSelect={(id) => setSelection((prev) => toggleRow(prev, id, visibleIds))}
           onSelectPage={() => setSelection(selectCurrentPage(visibleIds, filterKey, total))}
           onClearSelection={() => setSelection(clearSelection(filterKey))}

@@ -1308,8 +1308,8 @@ export const SOCIAL_FIXTURE_ROUTES: FixtureRoute[] = [
       const now = nowMs()
       const accs = buildAccounts(now)
       const st = ['succeeded', 'succeeded', 'failed', 'uncertain', 'succeeded', 'publishing']
-      const records = accs.slice(0, 12).map((a, i) => ({ accountId: a.id, status: st[i % st.length], updatedAt: now - (i + 1) * 47 * MIN, platform: a.platform, newsId: `fx-news-${i + 1}`, format: 'post', externalPostId: null }))
-      return { json: { records, jobs: buildJobs(now) } }
+      const records = accs.slice(0, 12).map((a, i) => ({ accountId: a.id, status: st[i % st.length], updatedAt: now - (i + 1) * 47 * MIN, platform: a.platform, newsId: `fx-news-${Math.floor(i / 2) + 1}`, newsTitle: `Fikstür haberi ${Math.floor(i / 2) + 1}`, format: i % 4 < 2 ? 'post' : 'reel', externalPostId: null }))
+      return { json: { records, jobs: buildJobs(now), completeSince: 0 } }
     },
   },
   { method: 'POST', path: '/api/social/rules', note: 'yazma kapalı', respond: forbid },

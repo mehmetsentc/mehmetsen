@@ -195,5 +195,5 @@ export function describeTargetRow(r: TargetRowLike): string {
 export function isSafelyRetryable(r: TargetRowLike): boolean {
   if (r.success) return false
   if (r.ledgerStatus === 'uncertain' || r.ledgerStatus === 'publishing' || r.ledgerStatus === 'succeeded') return false
-  return !['already_published', 'in_progress', 'uncertain_previous_attempt', 'uncertain', 'token_invalid', 'needs_reauth', 'disabled', 'paused'].includes(r.code ?? '')
+  return !['already_published', 'in_progress', 'uncertain_previous_attempt', 'uncertain', 'token_invalid', 'needs_reauth', 'disabled', 'paused', 'format_unsupported', 'format_mismatch'].includes(r.code ?? '')
 }

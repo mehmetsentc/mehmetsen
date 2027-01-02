@@ -4,12 +4,10 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft, Bell, Search } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
-import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
+import { isMobileRoot } from '@/lib/mobileAdminRules'
 import { useMobileAdmin } from './MobileAdminContext'
+import { mobileTitle } from './mobileTitles'
 import { cn } from '@/lib/utils'
-
-/** Primary bottom-nav roots — brand chrome, no back. */
-const PRIMARY_EXACT = new Set(['/admin', '/admin/approvals', '/admin/news', '/admin/menu', '/admin/social/shares'])
 
 const NESTED_TITLES: { prefix: string; title: string; backHref: string }[] = [
   { prefix: '/admin/crawler/raw-articles', title: 'Ham Haberler', backHref: '/admin/menu' },
@@ -46,9 +44,6 @@ const NESTED_TITLES: { prefix: string; title: string; backHref: string }[] = [
 ]
 
 function resolveNestedMeta(pathname: string): { title: string; backHref: string } | null {
-  if (PRIMARY_EXACT.has(pathname)) return null
-  // Keep news list + query filters on primary chrome
-  if (pathname === '/admin/news') return null
   for (const entry of NESTED_TITLES) {
     if (pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`)) {
       return { title: entry.title, backHref: entry.backHref }
@@ -66,8 +61,10 @@ function resolveNestedMeta(pathname: string): { title: string; backHref: string 
   return null
 }
 
-/** `area` / `page`: kabuğun tek menü tanımından gelen konum (alan › sayfa); verilirse başlık ondan okunur. */
-export function MobileAdminHeader({ area, page }: { area?: string | null; page?: string | null } = {}) {
+const iconBtn = 'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[rgb(var(--color-text))]'
+
+/** `page`: kabuğun tek menü tanımından gelen sayfa adı; kök ekranlarda sekmenin adı yazar. */
+export function MobileAdminHeader({ page, search = '' }: { page?: string | null; search?: string } = {}) {
   const { user, roleLabel } = useCmsAuth()
   const { hideChrome, pendingBadge, openSearch, openNotif } = useMobileAdmin()
   const pathname = usePathname()
@@ -75,87 +72,43 @@ export function MobileAdminHeader({ area, page }: { area?: string | null; page?:
 
   if (hideChrome) return null
 
-  const nested = resolveNestedMeta(pathname)
-  const initial =
-    user?.displayName?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? 'N'
+  const onMenu = pathname === '/admin/menu'
+  const inHub = onMenu && search.includes('bolum=')
+  const nested = onMenu ? { title: 'Yönetim', backHref: inHub ? '/admin/menu' : '/admin' } : isMobileRoot(pathname) ? null : resolveNestedMeta(pathname)
+  const title = mobileTitle(pathname, search) ?? page ?? nested?.title ?? 'NaHaber'
+  const initial = user?.displayName?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? 'N'
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]/95 backdrop-blur-md lg:hidden"
+      className="sticky top-0 z-30 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] lg:hidden"
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
-      <div className="flex h-14 items-center gap-1 px-2">
+      <div className="mx-auto flex min-h-14 max-w-2xl items-center gap-0.5 pl-4 pr-2">
         {nested ? (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.history.length > 1) {
-                  router.back()
-                  return
-                }
-                router.push(nested.backHref)
-              }}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[rgb(var(--color-text))]"
-              aria-label="Geri"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div className="min-w-0 flex-1">
-              <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
-                {page ?? nested.title}
-              </p>
-              <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{area ?? 'Menü'}</p>
-            </div>
-          </>
-        ) : (
-          <div className="min-w-0 flex-1 px-1">
-            <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
-              {page ?? (
-                <>
-                  <span className="text-[rgb(var(--color-brand))]">Na</span>Haber
-                </>
-              )}
-            </p>
-            <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{area ?? roleLabel}</p>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={openSearch}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-[rgb(var(--color-muted))]"
-          aria-label="Ara"
-        >
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? router.back() : router.push(nested.backHref))}
+            className={cn(iconBtn, '-ml-3')}
+            aria-label="Geri"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        ) : null}
+        <p role="heading" aria-level={1} className={cn('line-clamp-2 min-w-0 flex-1 font-semibold leading-tight text-[rgb(var(--color-text))]', title.length > 22 ? 'text-[17px] max-[374px]:text-[15px]' : 'text-[20px]')}>
+          {title}
+        </p>
+        <button type="button" onClick={openSearch} className={iconBtn} aria-label="Ara">
           <Search className="h-5 w-5" />
         </button>
-
-        <AdminThemeToggle className="shrink-0" />
-
-        <button
-          type="button"
-          onClick={openNotif}
-          className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[rgb(var(--color-muted))]"
-          aria-label="Bildirimler"
-        >
+        <button type="button" onClick={openNotif} className={iconBtn} aria-label={pendingBadge > 0 ? `Bildirimler, ${pendingBadge} onay bekliyor` : 'Bildirimler'}>
           <Bell className="h-5 w-5" />
-          {pendingBadge > 0 ? (
-            <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] px-1 text-[9px] font-bold text-white">
-              {pendingBadge > 99 ? '99+' : pendingBadge}
-            </span>
-          ) : null}
+          {pendingBadge > 0 ? <span aria-hidden className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-[rgb(var(--color-card))] bg-[#EDB64F]" /> : null}
         </button>
-
-        <Link
-          href="/admin/menu"
-          className={cn(
-            'ml-0.5 flex h-11 w-11 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-xs font-bold text-white'
-          )}
-          title={roleLabel}
-          aria-label="Profil ve menü"
-        >
-          {initial}
-        </Link>
+        {onMenu ? null : (
+          <Link href="/admin/menu" className="flex h-11 w-11 shrink-0 items-center justify-center" title={roleLabel} aria-label="Profil ve yönetim">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-[13px] font-semibold text-white">{initial}</span>
+          </Link>
+        )}
       </div>
     </header>
   )

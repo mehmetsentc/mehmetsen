@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
+import toast from 'react-hot-toast'
 import { Copy, Check, RefreshCw } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import {
@@ -18,9 +19,10 @@ interface AdminAccessDeniedProps {
 }
 
 export function AdminAccessDenied({ uid, showSetupGuide = false }: AdminAccessDeniedProps) {
-  const { refreshUser } = useAuth()
+  const { user, refreshUser, logout } = useAuth()
   const [copiedField, setCopiedField] = useState<'uid' | 'env' | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [switching, setSwitching] = useState(false)
 
   const envLine = buildAdminEnvLine(uid)
   const bootstrapConfigured = isBootstrapAdminConfigured()
@@ -45,12 +47,41 @@ export function AdminAccessDenied({ uid, showSetupGuide = false }: AdminAccessDe
     }
   }, [refreshUser])
 
+  // Çıkıştan sonra AdminGuard oturumsuz kullanıcıyı giriş sayfasına yönlendirir.
+  const handleSwitchAccount = useCallback(async () => {
+    setSwitching(true)
+    try {
+      await logout()
+    } catch {
+      toast.error('Çıkış yapılamadı, tekrar deneyin')
+    } finally {
+      setSwitching(false)
+    }
+  }, [logout])
+
   if (!showSetupGuide) {
     const panel = typeof window !== 'undefined' && isPanelHost(window.location.hostname)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[rgb(var(--color-bg))] px-6 text-center">
         <p className="text-lg font-semibold text-[rgb(var(--color-text))]">Admin yetkisi gerekli</p>
         <p className="text-sm text-[rgb(var(--color-muted))]">{panel ? 'Bu hesapla panele girilemez. Yetkili bir hesapla giriş yapın.' : 'Ana sayfaya yönlendiriliyorsunuz…'}</p>
+        {panel && (
+          <>
+            {user?.email && (
+              <p className="max-w-full break-all text-sm text-[rgb(var(--color-text))]">
+                Giriş yapılan hesap: <strong>{user.email}</strong>
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={handleSwitchAccount}
+              disabled={switching}
+              className="mt-4 min-h-[44px] rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+            >
+              {switching ? 'Çıkış yapılıyor…' : 'Başka hesapla giriş yap'}
+            </button>
+          </>
+        )}
       </div>
     )
   }

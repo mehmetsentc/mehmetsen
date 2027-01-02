@@ -9,6 +9,8 @@ import {
 } from 'firebase/auth'
 
 const googleProvider = new GoogleAuthProvider()
+// Birden çok Google hesabı olan telefonda son hesap sessizce kullanılmasın; her girişte seçim sorulur.
+googleProvider.setCustomParameters({ prompt: 'select_account' })
 
 const POPUP_FALLBACK_CODES = new Set([
   'auth/popup-blocked',

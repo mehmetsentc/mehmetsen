@@ -9,6 +9,7 @@ import { cardTextWarnings } from '@/lib/newsCards/newsCardText'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { reelsCall } from '@/components/admin/social/reelsApi'
+import { shareCardTo } from '@/components/admin/mobile/cardShare'
 import type { NewsCardContent, NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
 
 export type CardAspect = '4:5' | '9:16' | '1:1'
@@ -29,7 +30,6 @@ type Info = {
   published: boolean
   accounts: CardAccount[]
 }
-type Job = { job: { status: string; error?: string; result?: { result?: { success?: boolean; error?: string } } } }
 
 const SIG_KEY = 'nahaber.cards.signature'
 const ASPECT_KEY = 'nahaber.cards.aspect'
@@ -57,7 +57,7 @@ export function useNewsCard(newsId: string | null) {
   const [error, setError] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
   const [out, setOut] = useState<{ key: string; urls: string[] } | null>(null)
-  const [sharing, setSharing] = useState<Record<string, 'busy' | 'ok' | 'err'>>({})
+  const [sharing, setSharing] = useState<Record<string, 'busy' | 'ok' | 'err' | 'unsure'>>({})
   const seq = useRef(0)
   const edits = useRef(0)
   useEffect(() => {
@@ -120,25 +120,14 @@ export function useNewsCard(newsId: string | null) {
   }
 
   const share = async (a: CardAccount) => {
-    if (!out) return
-    const mark = (v: 'busy' | 'ok' | 'err') => setSharing((s) => ({ ...s, [a.accountId]: v }))
+    if (!out || !newsId || !tpl) return
+    const mark = (v: 'busy' | 'ok' | 'err' | 'unsure') => setSharing((s) => ({ ...s, [a.accountId]: v }))
     mark('busy')
-    const r = await reelsCall<{ job: { jobId: string } }>('POST', url, { action: 'share', key: out.key, accountId: a.accountId, template: tpl })
-    if (!r.ok) return mark('err'), void toast.error(r.error || 'Paylaşım başlatılamadı')
-    for (let i = 0; i < 60; i++) {
-      await new Promise((res) => setTimeout(res, 2500))
-      const j = await reelsCall<Job>('GET', `${url}?job=${encodeURIComponent(r.data.job.jobId)}`)
-      if (!j.ok) continue
-      const { status, result, error: fail } = j.data.job
-      if (status !== 'done' && status !== 'failed' && status !== 'error') continue
-      const ok = status === 'done' && result?.result?.success !== false
-      mark(ok ? 'ok' : 'err')
-      if (ok) toast.success(`${a.displayName}: paylaşıldı`)
-      else toast.error(`${a.displayName}: ${result?.result?.error || fail || 'paylaşılamadı'}`)
-      return
-    }
-    mark('err')
-    toast.error('Paylaşım sonucu alınamadı; Sosyal › Geçmiş ekranından kontrol edin')
+    const row = await shareCardTo(newsId, out.key, tpl, { accountId: a.accountId, platform: a.platform, name: a.displayName }, () => {})
+    const unsure = row.ledgerStatus === 'uncertain' || row.code === 'uncertain_previous_attempt' || row.code === 'in_progress'
+    mark(row.success ? 'ok' : unsure ? 'unsure' : 'err')
+    if (row.success) toast.success(`${a.displayName}: paylaşıldı`)
+    else toast.error(`${a.displayName}: ${row.error ?? 'paylaşılamadı'}`)
   }
 
   /** Her içerik ya da ayar değişikliği üretilmiş kartı geçersiz kılar. */

@@ -1,7 +1,7 @@
 /**
  * PLANLI PAYLAŞIM
  *   GET   /api/admin/social/scheduled-shares[?accountId=] → kullanıcının paylaşabildiği hesaplardaki planlar (bekleyen + son sonuçlar)
- *   POST  { newsId, mode, dueAt, accountIds[], cardKey?, cardFrames? } → planla (hesap başına bir iş)
+ *   POST  { newsId, mode, dueAt, accountIds[], cardKey?, cardFrames?, caption? } → planla (hesap başına bir iş)
  *   PATCH { id, cancel: true } | { id, dueAt } → iptal / saat değiştir
  * Yetki: elle paylaşımla aynı (il yöneticisi yalnız kendi hesapları). Video ve kart istemcide planlama anında hazırlanır.
  */
@@ -10,6 +10,8 @@ import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
 import { listManualTargetAccounts, manualTargetsForNews } from '@/lib/social/accounts/manualTargets'
 import { createScheduledShares, listScheduledShares, updateScheduledShare } from '@/lib/social/scheduledShares'
 import { SCHEDULED_MODES, type ScheduledMode } from '@/lib/social/scheduledShareModel'
+import { storedCardSet, type StoredCardSet } from '@/lib/newsCards/newsCardStore'
+import { CARD_PLATFORM_REASON, cardAspectProblem } from '@/lib/newsCards/newsCardModel'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 
@@ -49,6 +51,13 @@ export async function GET(request: Request) {
   return json({ items })
 }
 
+/** Saati gelince kesin reddedilecek hedef planlanmaz; neden hemen söylenir. */
+function cardTargetProblem(platform: string, mode: ScheduledMode, cards: StoredCardSet): string | null {
+  if (platform !== 'instagram' && platform !== 'facebook') return CARD_PLATFORM_REASON
+  if (cards.urls.length > 1 && (platform === 'facebook' || mode === 'story')) return 'Bu hesap birden çok kareli kartı almıyor'
+  return cards.meta ? cardAspectProblem(mode === 'story' ? 'story' : 'post', cards.meta.aspect, platform) : null
+}
+
 export async function POST(request: Request) {
   const auth = await requireActor(request, { mutation: true })
   if ('response' in auth) return auth.response
@@ -59,6 +68,8 @@ export async function POST(request: Request) {
   const cardKey = typeof body.cardKey === 'string' && /^[a-f0-9]{20}$/.test(body.cardKey) ? body.cardKey : null
   if (!NEWS_RE.test(newsId) || !mode || !ids.length) return json({ error: 'Haber, biçim ve en az bir hesap gerekli', code: 'invalid' }, 400)
   if (mode === 'post' && !cardKey) return json({ error: 'Gönderi planı için kart önce üretilmeli', code: 'invalid' }, 400)
+  const cards = cardKey ? await storedCardSet(newsId, cardKey) : null
+  if (cards && !cards.urls.length) return json({ error: 'Kart dosyası bulunamadı; kartı yeniden hazırlayın', code: 'no_cards' }, 409)
   const r = await manualTargetsForNews(auth.actor, newsId, [mode], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   const opts = new Map(r.options.map((o) => [o.accountId, o]))
@@ -68,6 +79,7 @@ export async function POST(request: Request) {
     const o = opts.get(id)
     if (!o) rejected.push({ accountId: id, reason: 'Bu hesap bu haber için kullanılamaz' })
     else if (!o.selectable) rejected.push({ accountId: id, reason: o.reason ?? 'Hesap seçilemez' })
+    else if (cards && cardTargetProblem(o.platform, mode, cards)) rejected.push({ accountId: id, reason: cardTargetProblem(o.platform, mode, cards)! })
     else targets.push({ platform: o.platform, accountId: o.accountId, accountName: o.username ? `${o.displayName} (@${o.username})` : o.displayName })
   }
   if (!targets.length) return json({ error: rejected[0]?.reason ?? 'Uygun hesap yok', code: 'no_targets', rejected }, 409)
@@ -81,7 +93,8 @@ export async function POST(request: Request) {
       dueAt: Number(body.dueAt),
       targets,
       cardKey,
-      cardFrames: Math.max(1, Math.min(10, Number(body.cardFrames) || 1)),
+      cardFrames: cards ? Math.min(10, cards.urls.length) : 1,
+      caption: typeof body.caption === 'string' ? body.caption.trim().slice(0, 2200) || null : null,
       now: Date.now(),
     })
     return json({ ...res, rejected: [...rejected, ...res.rejected] })

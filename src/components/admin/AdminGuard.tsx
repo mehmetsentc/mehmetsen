@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
 import { ROUTES } from '@/constants/routes'
 import { canAccessCms } from '@/lib/cmsAuth'
+import { rememberReturnPath } from '@/lib/auth/returnTo'
 import { AdminAccessDenied } from '@/components/admin/AdminAccessDenied'
 import { AdminShellSkeleton } from '@/components/admin/shell/AdminShellSkeleton'
 import {
@@ -62,6 +63,8 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
     if (loading) return
 
     if (!user) {
+      // Oturum düşerse giriş sonrası kaldığı ekrana döner (yalnız site içi yol saklanır).
+      rememberReturnPath(window.location.pathname + window.location.search)
       router.replace(ROUTES.LOGIN)
       return
     }

@@ -29,7 +29,7 @@ export const WORKSPACES: readonly Workspace[] = [
     label: 'Operasyon Merkezi',
     description: 'Dashboard, canlı akış, görevler ve analitik',
     home: '/admin',
-    paths: ['/admin/dashboard', '/admin/live-center', '/admin/analytics', '/admin/gorev-merkezi', '/admin/newsroom', '/admin/most-read', '/admin/reports', '/admin/menu'],
+    paths: ['/admin/dashboard', '/admin/live-center', '/admin/analytics', '/admin/gorev-merkezi', '/admin/newsroom', '/admin/most-read', '/admin/reports', '/admin/menu', '/admin/olustur'],
   },
   {
     id: 'haber',

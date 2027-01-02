@@ -3,23 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
-import { useSearchParams, useRouter } from 'next/navigation'
-import {
-  Check,
-  Clapperboard,
-  ExternalLink,
-  Film,
-  ImageOff,
-  MoreHorizontal,
-  Newspaper,
-  Pencil,
-  Search,
-  Share2,
-  Smartphone,
-  Tag,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Archive, CalendarClock, Check, ImageOff, ListChecks, MoreHorizontal, Pencil, Search, Tag, Trash2, X } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { useMobileAdmin } from './MobileAdminContext'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem } from '@/services/adminNewsService'
@@ -32,40 +17,60 @@ import type { QueryDocumentSnapshot } from 'firebase/firestore'
 import { MobileCategorySheet } from './MobileCategorySheet'
 import { SuggestionBox, sendGeoFeedback, type DeskSuggestion } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
-import { MobileSocialShareSheet, type SocialShareMode } from './MobileSocialShareSheet'
+import { RawArticlesPanel } from '@/components/admin/crawler/RawArticlesPanel'
+import { isScopedEditorSession } from '@/lib/cms/staffScopeClient'
+import type { ShareStatus } from '@/lib/social/shareStatus'
+import { MobileNewsTabs } from './MobileNewsTabs'
+import { fetchShareStatus, shareSummary } from './shareSummary'
+import { M_CARD, M_PRIMARY, M_SECONDARY, MRow, MSheet, mChip } from './mobileUi'
+import { saveReviewQueue } from './reviewQueue'
 
-/** MOBILE-ADMIN-1: approvals + content in one list. */
-const CHIPS: { id: AdminNewsFilter; label: string }[] = [
-  { id: 'pending', label: 'Onay bekleyen' },
-  { id: 'published', label: 'Yayında' },
-  { id: 'draft', label: 'Taslak' },
+/** «Diğer» sekmesinin listeleri; ana akış Ham · AI · Onay · Yayında sekmelerindedir. */
+const OTHER: { id: AdminNewsFilter; label: string }[] = [
+  { id: 'draft', label: 'Taslaklar' },
   { id: 'review', label: 'İnceleme' },
+  { id: 'removed', label: 'Arşiv' },
   { id: 'all', label: 'Tümü' },
 ]
+const FILTERS: AdminNewsFilter[] = ['pending', 'published', ...OTHER.map((o) => o.id)]
 
 const STATUS: Record<string, { label: string; cls: string }> = {
-  published: { label: 'YAYINDA', cls: 'text-emerald-600' },
-  pending: { label: 'ONAY', cls: 'text-amber-600' },
-  review: { label: 'İNCELEME', cls: 'text-violet-600' },
-  draft: { label: 'TASLAK', cls: 'text-blue-600' },
-  archived: { label: 'ARŞİV', cls: 'text-[rgb(var(--color-muted))]' },
-  removed: { label: 'KALDIRILDI', cls: 'text-red-600' },
+  published: { label: 'Yayında', cls: 'text-emerald-700 dark:text-[#39B98A]' },
+  pending: { label: 'Onay bekliyor', cls: 'text-amber-700 dark:text-[#EDB64F]' },
+  review: { label: 'İnceleme', cls: 'text-violet-700 dark:text-violet-300' },
+  draft: { label: 'Taslak', cls: 'text-[rgb(var(--text-link))]' },
+  archived: { label: 'Arşiv', cls: 'text-[rgb(var(--color-muted))]' },
+  removed: { label: 'Kaldırıldı', cls: 'text-red-700 dark:text-red-300' },
 }
 
 const REJECT_REASONS = ['Kaynak yetersiz', 'Tekrar haber', 'İçerik hatalı', 'Görsel uygun değil', 'Diğer']
 
-function newsHasShareImage(post: AdminNewsItem): boolean {
-  if (post.coverImageUrl?.trim()) return true
-  return (post.mediaItems ?? []).some((m) => m.type === 'image' && !!m.url?.trim())
+/** Adres sekmesiz açılırsa ilk sekme gösterilir: merkez ekip Ham, bölüm editörü Onay. */
+export function MobileContent() {
+  const filter = useSearchParams().get('filter')
+  const scoped = isScopedEditorSession()
+  if (filter === 'raw' || (!filter && !scoped)) {
+    return (
+      <div className="mx-auto w-full max-w-2xl p-4">
+        <RawArticlesPanel embedded />
+      </div>
+    )
+  }
+  return <MobileNewsList />
 }
 
-export function MobileContent() {
+/** Taslak ve arşivdeki haber silinince geri gelmez; yayındaki haber arşive taşınır. */
+const deletesForever = (post: AdminNewsItem) => post.adminSource !== 'newsQueue' && (post.status === 'draft' || post.status === 'archived')
+
+function MobileNewsList() {
   const searchParams = useSearchParams()
   const router = useRouter()
+  const [filterOpen, setFilterOpen] = useState(false)
   const { can } = useCmsAuth()
   const { pendingBadge } = useMobileAdmin()
-  const filterParam = (searchParams.get('filter') as AdminNewsFilter | null) ?? 'all'
-  const filter: AdminNewsFilter = CHIPS.some((c) => c.id === filterParam) ? filterParam : 'all'
+  const filterParam = (searchParams.get('filter') as AdminNewsFilter | null) ?? 'pending'
+  const filter: AdminNewsFilter = FILTERS.includes(filterParam) ? filterParam : 'all'
+  const isOther = OTHER.some((o) => o.id === filter)
   const categoryParam = searchParams.get('category') ?? undefined
 
   const [posts, setPosts] = useState<AdminNewsItem[]>([])
@@ -77,7 +82,11 @@ export function MobileContent() {
   const [actionId, setActionId] = useState<string | null>(null)
   const [categoryPost, setCategoryPost] = useState<AdminNewsItem | null>(null)
   const [categorySaving, setCategorySaving] = useState(false)
-  const [shareTarget, setShareTarget] = useState<{ post: AdminNewsItem; mode: SocialShareMode } | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [share, setShare] = useState<Record<string, ShareStatus>>({})
   const [rejectPost, setRejectPost] = useState<AdminNewsItem | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const cursorRef = useRef<QueryDocumentSnapshot | null>(null)
@@ -86,6 +95,7 @@ export function MobileContent() {
     async (reset: boolean) => {
       if (reset) {
         setLoading(true)
+        setLoadError(false)
         cursorRef.current = null
       } else {
         setLoadingMore(true)
@@ -102,6 +112,7 @@ export function MobileContent() {
         setPosts((prev) => (reset ? result.posts : [...prev, ...result.posts]))
       } catch {
         if (reset) setPosts([])
+        setLoadError(true)
       } finally {
         setLoading(false)
         setLoadingMore(false)
@@ -112,7 +123,23 @@ export function MobileContent() {
 
   useEffect(() => {
     void load(true)
+    setSelecting(false)
+    setSelected(new Set())
   }, [load])
+
+  // Yayındaki haberlerin paylaşım özeti (masaüstüyle aynı uç nokta; okunamazsa satırda bir şey yazmaz)
+  const publishedKey = posts.filter((p) => p.status === 'published').map((p) => p.id).slice(0, 100).join(',')
+  useEffect(() => {
+    if (!publishedKey) return
+    let alive = true
+    const t = window.setTimeout(() => {
+      void fetchShareStatus(publishedKey.split(',')).then((st) => alive && st && setShare((prev) => ({ ...prev, ...st })))
+    }, 400)
+    return () => {
+      alive = false
+      window.clearTimeout(t)
+    }
+  }, [publishedKey])
 
   // E1 (mobil): düzeltilecekler + il / ilçe / kategori önerisi
   const [fixOnly, setFixOnly] = useState(false)
@@ -143,6 +170,8 @@ export function MobileContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sugKey])
   const problemsOf = (p: AdminNewsItem) => newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: p.districtSlug, title: p.title, summary: p.summary, content: p.content })
+  // «Bilgi az» yalnız uyarıdır; yayını durdurmaz, incelemeyi de kapatmaz.
+  const blockers = (p: AdminNewsItem) => problemsOf(p).filter((x) => x !== 'bilgi_az')
   const needsFix = (p: AdminNewsItem) => problemsOf(p).length > 0 || (!!suggestions[p.id] && !ignored.has(p.id))
   async function applySuggestion(p: AdminNewsItem, sg: DeskSuggestion) {
     const body: Record<string, unknown> = {}
@@ -177,12 +206,43 @@ export function MobileContent() {
       .includes(term)
   })
 
-  function setFilter(id: AdminNewsFilter) {
-    const params = new URLSearchParams(searchParams.toString())
-    params.delete('category')
-    if (id === 'all') params.delete('filter')
-    else params.set('filter', id)
-    router.replace(`/admin/news${params.toString() ? `?${params}` : ''}`)
+  const eligible = (p: AdminNewsItem) => p.status === 'pending' || p.needsReview === true
+  const selectedItems = filtered.filter((p) => selected.has(p.id) && eligible(p))
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+
+  /** Toplu onay: masaüstündeki arka plan işinin aynısı. Haber web sitesinde yayımlanır, bu yüzden önce sorulur. */
+  async function handleBulkApprove() {
+    const items = selectedItems
+    if (!items.length) return
+    if (!(await askConfirm(`${items.length} haber onaylanıp web sitesinde yayımlanacak. Sosyal medyada paylaşım yapılmaz.`, { ok: `${items.length} haberi yayımla` }))) return
+    setBulkBusy(true)
+    try {
+      const token = (await auth.currentUser?.getIdToken()) ?? ''
+      const res = await fetch('/api/admin/news/bulk-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ items: items.map((p) => ({ id: p.id, source: p.adminSource ?? 'news', title: p.title })) }),
+      })
+      const j = (await res.json().catch(() => ({}))) as { job?: { jobId: string }; error?: string }
+      if (!res.ok || !j.job?.jobId) throw new Error(j.error ?? 'Toplu onay başlatılamadı')
+      window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: j.job.jobId } }))
+      const ids = new Set(items.map((p) => p.id))
+      setPosts((prev) => prev.filter((p) => !ids.has(p.id)))
+      setSelected(new Set())
+      setSelecting(false)
+      flash(`${items.length} haber arka planda onaylanıyor`)
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Toplu onay başlatılamadı')
+    } finally {
+      setBulkBusy(false)
+    }
   }
 
   function flash(msg: string) {
@@ -247,49 +307,24 @@ export function MobileContent() {
 
   async function handleRemove(post: AdminNewsItem) {
     setActionsPost(null)
-    if (!(await askConfirm('Bu haberi kaldırmak istediğinize emin misiniz?', { ok: 'Kaldır', danger: true }))) return
+    const forever = deletesForever(post)
+    if (!(await askConfirm(forever ? 'Bu haber kalıcı olarak silinecek. Bu işlem geri alınamaz.' : post.status === 'published' ? 'Bu haber yayından kaldırılıp arşive taşınacak.' : 'Bu haber listeden kaldırılacak.', { ok: forever ? 'Kalıcı olarak sil' : 'Kaldır', danger: true }))) return
     setActionId(post.id)
     try {
       if (post.adminSource === 'newsQueue') {
         await adminNewsService.remove(post.id, undefined, 'newsQueue')
-      } else if (post.status === 'draft' || post.status === 'archived') {
+      } else if (forever) {
         await adminNewsService.permanentDelete(post.id)
       } else {
         await adminNewsService.remove(post.id)
       }
       setPosts((items) => items.filter((p) => p.id !== post.id))
-      flash('Haber kaldırıldı')
+      flash(forever ? 'Haber silindi' : 'Haber kaldırıldı')
     } catch (e) {
       flash(e instanceof Error ? e.message : 'Silme başarısız')
     } finally {
       setActionId(null)
     }
-  }
-
-  function handleShareDone(mode: SocialShareMode) {
-    if (!shareTarget) return
-    if (mode === 'reel' || mode === 'video_story') {
-      flash(mode === 'reel' ? 'Reels paylaşıldı' : 'Video hikâye paylaşıldı')
-      return
-    }
-    const { post, mode: shareMode } = shareTarget
-    setPosts((items) =>
-      items.map((p) =>
-        p.id === post.id
-          ? {
-              ...p,
-              storyPublished: shareMode === 'story' ? true : p.storyPublished,
-              socialPublished: shareMode === 'post' ? true : p.socialPublished,
-            }
-          : p
-      )
-    )
-    flash(mode === 'story' ? 'Hikâye paylaşıldı' : 'Post paylaşıldı')
-  }
-
-  function openShare(post: AdminNewsItem, mode: SocialShareMode) {
-    setActionsPost(null)
-    setShareTarget({ post, mode })
   }
 
   function openCategory(post: AdminNewsItem) {
@@ -303,69 +338,65 @@ export function MobileContent() {
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-2xl overflow-x-hidden px-4 py-4">
-      <div className="mb-3 flex items-end justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[rgb(var(--color-text))]">Haberler</h1>
-          <p className="text-sm text-[rgb(var(--color-muted))]">Onay, yayın ve taslaklar tek listede</p>
-        </div>
-        {filter === 'pending' && filtered.length > 0 ? (
-          <Link
-            href={`/admin/approvals/${filtered[0].id}?source=${filtered[0].adminSource}&mode=rapid`}
-            className="flex min-h-11 shrink-0 items-center rounded-xl bg-[rgb(var(--color-brand))] px-4 text-xs font-bold text-white"
-          >
-            Hızlı onay
-          </Link>
-        ) : null}
-      </div>
+    <div className={cn('mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-3 p-4', selecting && 'pb-32')}>
+      {/* Taslak ve arşiv kendi sekmelerini gösterir: üst üste iki sekme satırı olmaz. */}
+      {isOther ? null : <MobileNewsTabs />}
 
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+      {isOther ? (
+        <div className="flex gap-2 overflow-x-auto hide-scrollbar" role="group" aria-label="Diğer haber listeleri">
+          {[{ id: 'draft', label: 'Taslaklar', href: '/admin/news?filter=draft' }, { id: 'plan', label: 'Planlanan', href: '/admin/planlananlar' }, { id: 'removed', label: 'Arşiv', href: '/admin/news?filter=removed' }].map((c) => (
+            <Link key={c.id} href={c.href} aria-current={filter === c.id ? 'page' : undefined} className={mChip(filter === c.id)}>{c.label}</Link>
+          ))}
+        </div>
+      ) : null}
+
+      <label className="flex items-center gap-2 rounded-[10px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 focus-within:border-[rgb(var(--text-link))]">
+        <Search className="h-5 w-5 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden />
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Başlık, kategori, yazar…"
-          className="h-11 w-full min-w-0 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] pl-10 pr-3 text-[15px] text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
+          aria-label="Listelenen haberlerde ara"
+          placeholder={filter === 'draft' ? 'Taslak ara' : filter === 'published' ? 'Başlık, il, kategori ara' : 'Haber ara'}
+          className="h-11 min-w-0 flex-1 bg-transparent text-base text-[rgb(var(--color-text))] outline-none placeholder:text-[rgb(var(--color-muted))]"
           enterKeyHint="search"
         />
+      </label>
+
+      <div className="-my-1 flex min-h-11 items-center justify-between gap-2 text-[14px]">
+        <span role="status" className="font-semibold text-[rgb(var(--color-text))]">
+          {loading ? 'Güncelleniyor…' : loadError && !posts.length ? '' : filter === 'pending' && !q && !fixOnly && pendingBadge > filtered.length ? `${pendingBadge} onay bekliyor` : filter === 'published' && !q ? `Son yayınlananlar${categoryParam ? ` · ${getMobileCategoryLabel(categoryParam)}` : ''}` : `${filtered.length}${hasMore ? '+' : ''} haber`}
+        </span>
+        {filter === 'published' ? (
+          <button type="button" className="-mr-2 min-h-11 px-2 font-medium text-[rgb(var(--text-link))]" onClick={() => (categoryParam ? router.replace('/admin/news?filter=published') : setFilterOpen(true))}>{categoryParam ? 'Filtreyi kaldır' : 'Filtre'}</button>
+        ) : null}
+        {filter === 'pending' && filtered.length > 0 && can('news:publish') ? (
+          <button type="button" className="-mr-2 min-h-11 px-2 font-medium text-[rgb(var(--text-link))]" onClick={() => { setSelecting((v) => !v); setSelected(new Set()) }}>
+            {selecting ? 'Vazgeç' : 'Seç'}
+          </button>
+        ) : null}
       </div>
 
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
-        {CHIPS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setFilter(c.id)}
-            className={cn(
-              'shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold',
-              filter === c.id
-                ? 'bg-[rgb(var(--color-brand))] text-white'
-                : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
-            )}
-          >
-            {c.label}
-            {c.id === 'pending' && pendingBadge > 0 ? (
-              <span
-                className={cn(
-                  'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
-                  filter === c.id ? 'bg-white/25 text-white' : 'bg-[rgb(var(--color-brand))] text-white'
-                )}
-              >
-                {pendingBadge > 99 ? '99+' : pendingBadge}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      {selecting ? (
+        <label className="flex min-h-11 items-center gap-3 text-[15px] font-medium">
+          <input
+            type="checkbox"
+            className="h-6 w-6 accent-[rgb(var(--color-brand))]"
+            checked={selectedItems.length > 0 && selectedItems.length === filtered.filter(eligible).length}
+            onChange={(e) => setSelected(new Set(e.target.checked ? filtered.filter(eligible).map((p) => p.id) : []))}
+          />
+          Uygun olanları seç ({filtered.filter(eligible).length})
+        </label>
+      ) : null}
 
       {posts.some(needsFix) || fixOnly ? (
         <button
           type="button"
           onClick={() => setFixOnly((v) => !v)}
-          className={cn('mb-2 rounded-full border px-3 py-1.5 text-xs font-bold', fixOnly ? 'border-amber-500 bg-amber-500 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+          aria-pressed={fixOnly}
+          className={cn('min-h-11 self-start rounded-full border px-4 text-[14px] font-medium', fixOnly ? 'border-transparent bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
         >
-          ⚠️ Düzeltilmesi gerekenler ({posts.filter(needsFix).length})
+          Uyarısı olanlar ({posts.filter(needsFix).length})
         </button>
       ) : null}
       {loading ? (
@@ -374,121 +405,111 @@ export function MobileContent() {
             <div key={i} className="h-20 animate-pulse rounded-2xl bg-[rgb(var(--color-border))]" />
           ))}
         </div>
+      ) : loadError && !posts.length ? (
+        <div role="alert" className={cn(M_CARD, 'px-4 py-10 text-center')}>
+          <p className="text-[15px] text-[rgb(var(--color-text))]">Haberler okunamadı. Bağlantını kontrol et.</p>
+          <button type="button" onClick={() => void load(true)} className={cn(M_SECONDARY, 'mt-4')}>Yeniden dene</button>
+        </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[rgb(var(--color-border))] px-4 py-14 text-center">
-          <Newspaper className="mx-auto h-8 w-8 text-[rgb(var(--color-muted))]" />
-          <p className="mt-2 text-sm font-semibold text-[rgb(var(--color-text))]">Haber bulunamadı.</p>
+        <div className={cn(M_CARD, 'px-4 py-10 text-center')}>
+          <p className="text-[15px] text-[rgb(var(--color-text))]">{q.trim() ? 'Listelenen haberlerde eşleşme yok.' : filter === 'pending' ? 'Onay bekleyen haber yok.' : filter === 'draft' ? 'Taslak yok.' : 'Bu listede haber yok.'}</p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {filtered.map((post) => {
-            const badge = post.needsReview
-              ? STATUS.review
-              : (STATUS[post.status ?? 'draft'] ?? STATUS.draft)
+            const badge = post.needsReview ? STATUS.review : (STATUS[post.status ?? 'draft'] ?? STATUS.draft)
             const when = post.publishedAt ?? post.createdAt
             const busy = actionId === post.id
-            const isPending = post.status === 'pending'
-            const needsReview = post.needsReview === true
-            const editHref = isPending
-              ? `/admin/approvals/${post.id}?source=${post.adminSource === 'newsDrafts' ? 'newsDrafts' : 'news'}`
-              : `/admin/news/${post.id}/edit`
-
+            const toReview = eligible(post)
+            const isPublished = post.status === 'published'
+            const openHref = post.status === 'pending' ? reviewHrefOf(post) : isPublished ? `/admin/news/${post.id}` : `/admin/news/${post.id}/edit`
+            const shared = isPublished ? shareSummary(share[post.id]) : null
+            const isSel = selected.has(post.id)
             return (
-              <div key={post.id} className="border-b border-[rgb(var(--color-border))] px-3 py-2.5 last:border-b-0">
-                {/* UI-OS-1 kompakt kart satırı: görsel · durum + başlık + meta · ana eylem + ⋯ */}
+              <article key={post.id} className={cn(M_CARD, 'min-w-0 p-3', isSel && 'border-[rgb(var(--text-link))]')}>
                 <div className="flex min-w-0 gap-3">
-                  <Link
-                    href={editHref}
-                    aria-hidden
-                    tabIndex={-1}
-                    className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]"
-                  >
+                  {selecting ? (
+                    <input type="checkbox" aria-label={`Seç: ${post.title}`} checked={isSel} disabled={!toReview} onChange={() => toggleSelect(post.id)} className="mt-1 h-6 w-6 shrink-0 accent-[rgb(var(--color-brand))]" />
+                  ) : null}
+                  <Link href={openHref} aria-hidden tabIndex={-1} onClick={(e) => { if (selecting) { e.preventDefault(); if (toReview) toggleSelect(post.id) } }} className="flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]">
                     {post.coverImageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={post.coverImageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
                     ) : (
-                      <ImageOff className="h-5 w-5 opacity-60" />
+                      <ImageOff className="h-5 w-5" aria-hidden />
                     )}
                   </Link>
-                  <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                    <Link href={editHref} className="block min-w-0 flex-1 active:opacity-70">
-                      <span className={cn('text-[10px] font-bold uppercase tracking-wide', badge.cls)}>
-                        {badge.label}
-                      </span>
-                      <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-[rgb(var(--color-text))]">
-                        {post.title}
+                  <div className="min-w-0 flex-1">
+                    <Link href={openHref} onClick={(e) => { if (selecting) { e.preventDefault(); if (toReview) toggleSelect(post.id) } }} className="block">
+                      <p className="line-clamp-3 text-[15px] font-semibold leading-snug text-[rgb(var(--color-text))]">{post.title}</p>
+                      <p className="mt-1 text-[13px] leading-snug text-[rgb(var(--color-muted))]">
+                        {[post.city, getMobileCategoryLabel(post.categoryId ?? ''), when ? formatDistanceToNow(new Date(when), { locale: tr, addSuffix: true }) : null, isPublished ? 'Yayında' : post.status === 'pending' ? (blockers(post).length ? 'Düzeltme gerekli' : 'İncelemeye hazır') : null].filter(Boolean).join(' · ')}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-[rgb(var(--color-muted))]">
-                        {getMobileCategoryLabel(post.categoryId ?? '')}
-                        {when
-                          ? ` · ${formatDistanceToNow(new Date(when), { locale: tr, addSuffix: true })}`
-                          : ''}
-                        {post.authorDisplayName ? ` · ${post.authorDisplayName}` : ''}
+                      <p className="mt-0.5 text-[13px]">
+                        {filter !== 'pending' && filter !== 'published' ? <span className={cn('font-medium', badge.cls)}>{badge.label}</span> : null}
+                        {problemsOf(post).includes('bilgi_az') ? <span className={cn('text-amber-700 dark:text-[#EDB64F]', filter !== 'pending' && !isPublished && 'ml-2')}>Bilgi az, araştırıp ekle</span> : null}
+                        {shared ? <span className="block text-emerald-700 dark:text-[#39B98A]">{shared}</span> : null}
                       </p>
                     </Link>
-                    <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-                      {isPending || needsReview ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleApprove(post)}
-                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50"
-                        >
-                          <Check className="h-4 w-4 shrink-0" />
-                          {needsReview ? 'İnceledim' : 'Onayla'}
+                    {selecting ? null : (
+                      <div className="mt-2 flex items-center gap-2 max-[374px]:-ml-[5.75rem] md:-ml-[5.75rem]">
+                        {post.status === 'pending' ? (
+                          <Link href={blockers(post).length ? `/admin/news/${post.id}/edit?from=approvals&source=${post.adminSource}` : reviewHrefOf(post)} className={blockers(post).length ? ROW_SECONDARY : ROW_PRIMARY}>{blockers(post).length ? 'Düzelt' : 'İncele'}</Link>
+                        ) : post.needsReview ? (
+                          <button type="button" disabled={busy} onClick={() => void handleApprove(post)} className={ROW_PRIMARY}>{busy ? 'Kaydediliyor…' : 'İnceledim'}</button>
+                        ) : isPublished && can('social:view') ? (
+                          <Link href={`/admin/news/${post.id}/paylas`} className={ROW_PRIMARY}>Paylaş</Link>
+                        ) : null}
+                        {post.status !== 'pending' ? (
+                          <Link href={`/admin/news/${post.id}/edit`} className={ROW_SECONDARY}>{post.status === 'draft' ? 'Devam et' : 'Düzenle'}</Link>
+                        ) : null}
+                        <button type="button" disabled={busy} aria-label={`Diğer işlemler: ${post.title}`} onClick={() => setActionsPost(post)} className="-mr-1 ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[rgb(var(--color-text))] disabled:opacity-50">
+                          <MoreHorizontal className="h-5 w-5" />
                         </button>
-                      ) : (
-                        <Link
-                          href={`/admin/news/${post.id}/edit`}
-                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-3 text-xs font-semibold text-[rgb(var(--color-text))]"
-                        >
-                          <Pencil className="h-3.5 w-3.5 shrink-0" />
-                          Düzenle
-                        </Link>
-                      )}
-                      {isPending && !needsReview ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => openReject(post)}
-                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-red-300 px-3 text-xs font-bold text-red-700 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300"
-                        >
-                          <X className="h-3.5 w-3.5 shrink-0" />
-                          Reddet
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label="Daha fazla işlem"
-                        onClick={() => setActionsPost(post)}
-                        className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] disabled:opacity-50 sm:ml-0"
-                      >
-                        <MoreHorizontal className="h-5 w-5" />
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {needsFix(post) ? (
-                  <div className="-mx-2 mt-2">
-                    <SuggestionBox problems={problemsOf(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => { const sg = suggestions[post.id]; setIgnored((cur) => new Set(cur).add(post.id)); void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined) }} />
+                {!selecting && (blockers(post).length > 0 || (!!suggestions[post.id] && !ignored.has(post.id))) ? (
+                  <div className="mt-2">
+                    <SuggestionBox problems={blockers(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => { const sg = suggestions[post.id]; setIgnored((cur) => new Set(cur).add(post.id)); void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined) }} />
                   </div>
                 ) : null}
-              </div>
+              </article>
             )
           })}
         </div>
       )}
 
+      {selecting ? (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[39] border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3 lg:hidden">
+          <div className="mx-auto max-w-2xl">
+            <p role="status" className="mb-2 text-[13px] text-[rgb(var(--color-muted))]"><b className="text-[rgb(var(--text-link))]">{selectedItems.length} seçili{filtered.some((p) => !eligible(p)) ? ` · ${filtered.filter((p) => !eligible(p)).length} uygun değil` : ''}</b> · yalnız web sitesinde yayımlanır</p>
+            <button type="button" disabled={!selectedItems.length || bulkBusy} onClick={() => void handleBulkApprove()} className={cn(M_PRIMARY, 'w-full')}>
+              {bulkBusy ? 'Başlatılıyor…' : selectedItems.length ? `${selectedItems.length} seçili haberi yayımla` : 'Haber seç'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {filter === 'pending' && filtered.length > 0 && !selecting ? (
+        <Link
+          href={`/admin/approvals/${filtered[0].id}?source=${filtered[0].adminSource}&mode=rapid`}
+          onClick={() => saveReviewQueue(filtered.map((p) => ({ id: p.id, source: p.adminSource })))}
+          className={M_SECONDARY}
+        >
+          Hızlı inceleme başlat
+        </Link>
+      ) : null}
       {hasMore && !q.trim() ? (
         <button
           type="button"
           disabled={loadingMore}
           onClick={() => void load(false)}
-          className="mt-4 flex h-12 w-full items-center justify-center rounded-xl border border-[rgb(var(--color-border))] text-sm font-semibold text-[rgb(var(--color-text))]"
+          className="flex h-12 w-full items-center justify-center rounded-[10px] border border-[rgb(var(--color-border))] text-[15px] font-semibold text-[rgb(var(--color-text))]"
         >
-          {loadingMore ? 'Yükleniyor…' : 'Daha fazla'}
+          {loadingMore ? 'Yükleniyor…' : 'Daha fazla göster'}
         </button>
       ) : null}
 
@@ -496,19 +517,23 @@ export function MobileContent() {
         <ContentActionsSheet
           post={actionsPost}
           busy={actionId === actionsPost.id}
-          canShare={newsHasShareImage(actionsPost)}
           onClose={() => setActionsPost(null)}
           onCategory={() => openCategory(actionsPost)}
           onApprove={() => void handleApprove(actionsPost)}
           onReject={() => openReject(actionsPost)}
-          onShareStory={() => openShare(actionsPost, 'story')}
-          onSharePost={() => openShare(actionsPost, 'post')}
-          onShareReel={() => openShare(actionsPost, 'reel')}
-          onShareVideoStory={() => openShare(actionsPost, 'video_story')}
           onRemove={() => void handleRemove(actionsPost)}
         />
       ) : null}
 
+      {isOther ? (
+        <div className="space-y-2">
+          <MRow href="/admin/planlananlar" icon={CalendarClock} title="Planlanan web yayını" desc="Takvimi aç" />
+          {filter !== 'removed' ? <MRow href="/admin/news?filter=removed" icon={Archive} title="Arşiv / reddedilenler" desc="Görüntüle" /> : null}
+          {filter !== 'review' ? <MRow href="/admin/news?filter=review" icon={ListChecks} title="İncelemeye ayrılanlar" desc="Yeniden bakılacak haberler" /> : null}
+        </div>
+      ) : null}
+
+      <MobileCategorySheet open={filterOpen} onClose={() => setFilterOpen(false)} categoryId={categoryParam ?? ''} title="Kategoriye göre filtrele" onSelect={(id) => { setFilterOpen(false); router.replace(`/admin/news?filter=published&category=${encodeURIComponent(id)}`) }} />
       <MobileCategorySheet
         open={!!categoryPost}
         onClose={() => setCategoryPost(null)}
@@ -516,22 +541,6 @@ export function MobileContent() {
         onSelect={handleCategorySelect}
         saving={categorySaving}
       />
-
-      {shareTarget ? (
-        <MobileSocialShareSheet
-          open
-          mode={shareTarget.mode}
-          postId={shareTarget.post.id}
-          newsTitle={shareTarget.post.title ?? ""}
-          isAlreadyPublished={
-            shareTarget.mode === 'story'
-              ? !!shareTarget.post.storyPublished
-              : !!shareTarget.post.socialPublished
-          }
-          onClose={() => setShareTarget(null)}
-          onDone={handleShareDone}
-        />
-      ) : null}
 
       {rejectPost ? (
         <div className="fixed inset-0 z-[70] lg:hidden">
@@ -569,157 +578,28 @@ export function MobileContent() {
   )
 }
 
-function ContentActionsSheet({
-  post,
-  busy,
-  canShare,
-  onClose,
-  onCategory,
-  onApprove,
-  onReject,
-  onShareStory,
-  onSharePost,
-  onShareReel,
-  onShareVideoStory,
-  onRemove,
-}: {
-  post: AdminNewsItem
-  busy: boolean
-  canShare: boolean
-  onClose: () => void
-  onCategory: () => void
-  onApprove: () => void
-  onReject: () => void
-  onShareStory: () => void
-  onSharePost: () => void
-  onShareReel: () => void
-  onShareVideoStory: () => void
-  onRemove: () => void
-}) {
-  const isPending = post.status === 'pending'
-  const needsReview = post.needsReview === true
-  const isPublished = post.status === 'published'
-  const reviewHref = `/admin/approvals/${post.id}?source=${post.adminSource === 'newsDrafts' ? 'newsDrafts' : 'news'}`
+const ROW_PRIMARY = 'inline-flex h-11 items-center whitespace-nowrap rounded-[10px] bg-[rgb(var(--color-brand))] px-4 text-[14px] font-semibold text-white disabled:opacity-50'
+const ROW_SECONDARY = 'inline-flex h-11 items-center whitespace-nowrap rounded-[10px] bg-[rgb(var(--color-surface))] px-4 text-[14px] font-semibold text-[rgb(var(--color-text))]'
+const reviewHrefOf = (post: AdminNewsItem) => `/admin/approvals/${post.id}?source=${post.adminSource}`
 
+/** Seyrek işler: sık kullanılan eylem kartın üstündedir, burada yalnız kalanlar durur. */
+function ContentActionsSheet({ post, busy, onClose, onCategory, onApprove, onReject, onRemove }: { post: AdminNewsItem; busy: boolean; onClose: () => void; onCategory: () => void; onApprove: () => void; onReject: () => void; onRemove: () => void }) {
+  const row = 'flex min-h-12 w-full items-center gap-3 text-left text-[15px] font-medium disabled:opacity-50'
   return (
-    <div className="fixed inset-0 z-[70] lg:hidden">
-      <button type="button" className="absolute inset-0 bg-black/45" aria-label="Kapat" onClick={onClose} />
-      <div
-        className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-[rgb(var(--color-card))] p-2"
-        style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-        role="dialog"
-        aria-label="Haber işlemleri"
-      >
-        <div className="flex justify-center pt-2">
-          <span className="h-1 w-10 rounded-full bg-[rgb(var(--color-border))]" />
-        </div>
-        <p className="truncate px-3 py-2 text-sm font-bold text-[rgb(var(--color-text))]">{post.title}</p>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onCategory}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-50"
-        >
-          <Tag className="h-4 w-4" />
-          Kategori
-        </button>
-
-        {isPending || needsReview ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onApprove}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-emerald-600 disabled:opacity-50"
-            >
-              <Check className="h-4 w-4" />
-              {needsReview ? 'İnceledim' : 'Onayla'}
-            </button>
-            {isPending ? (
-              <>
-                <Link
-                  href={reviewHref}
-                  onClick={onClose}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[rgb(var(--color-brand))]"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  İncele
-                </Link>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={onReject}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-red-600 disabled:opacity-50"
-                >
-                  <X className="h-4 w-4" />
-                  Reddet
-                </button>
-              </>
-            ) : null}
-          </>
+    <MSheet title={post.title ?? 'Haber'} onClose={onClose}>
+      <div className="divide-y divide-[rgb(var(--color-border))]">
+        {post.status === 'pending' ? (
+          <button type="button" disabled={busy} onClick={onApprove} className={row}><Check className="h-5 w-5" aria-hidden /> İncelemeden onayla ve yayımla</button>
         ) : null}
-
-        {isPublished ? (
-          <>
-            <button
-              type="button"
-              disabled={!canShare || busy}
-              onClick={onShareStory}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40"
-            >
-              <Smartphone className="h-4 w-4" />
-              Hikâye paylaş
-            </button>
-            <button
-              type="button"
-              disabled={!canShare || busy}
-              onClick={onSharePost}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40"
-            >
-              <Share2 className="h-4 w-4" />
-              Post paylaş
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onShareReel}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40"
-            >
-              <Clapperboard className="h-4 w-4" />
-              Reels paylaş
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onShareVideoStory}
-              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40"
-            >
-              <Film className="h-4 w-4" />
-              Video hikâye paylaş
-            </button>
-          </>
+        <button type="button" disabled={busy} onClick={onCategory} className={row}><Tag className="h-5 w-5" aria-hidden /> Kategoriyi değiştir</button>
+        {post.status === 'pending' ? (
+          <Link href={`/admin/news/${post.id}/edit?from=approvals&source=${post.adminSource}`} onClick={onClose} className={row}><Pencil className="h-5 w-5" aria-hidden /> Düzenle</Link>
         ) : null}
-
-        <Link
-          href={`/admin/news/${post.id}/edit`}
-          onClick={onClose}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[rgb(var(--color-text))]"
-        >
-          <Pencil className="h-4 w-4" />
-          Düzenle
-        </Link>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onRemove}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-red-600 disabled:opacity-50"
-        >
-          <Trash2 className="h-4 w-4" />
-          Sil
-        </button>
+        {post.status === 'pending' ? (
+          <button type="button" disabled={busy} onClick={onReject} className={cn(row, 'text-red-700 dark:text-red-300')}><X className="h-5 w-5" aria-hidden /> Reddet</button>
+        ) : null}
+        <button type="button" disabled={busy} onClick={onRemove} className={cn(row, 'text-red-700 dark:text-red-300')}><Trash2 className="h-5 w-5" aria-hidden /> {deletesForever(post) ? 'Kalıcı olarak sil' : post.status === 'published' ? 'Yayından kaldır' : 'Kaldır'}</button>
       </div>
-    </div>
+    </MSheet>
   )
 }

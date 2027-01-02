@@ -18,7 +18,7 @@ const col = () => getAdminFirestore().collection(Collections.SMM_QUEUE)
 const NEWS_RE = /^[A-Za-z0-9_-]{1,128}$/
 
 export type ScheduledTarget = { platform: SocialAccountPlatform; accountId: string; accountName: string | null }
-export type ScheduledPayload = { mode: ScheduledMode; by: string; cardKey?: string | null; cardFrames?: number }
+export type ScheduledPayload = { mode: ScheduledMode; by: string; cardKey?: string | null; cardFrames?: number; /** Editörün yazdığı açıklama; yoksa saatinde haberden hazırlanır */ caption?: string | null }
 export type ScheduledShare = AutomationJob & { payload: ScheduledPayload & Record<string, unknown> }
 
 export const scheduledJobId = (newsId: string, accountId: string, mode: ScheduledMode) => `plan__${newsId}__${accountId}__${mode}`
@@ -33,6 +33,7 @@ export async function createScheduledShares(input: {
   targets: ScheduledTarget[]
   cardKey?: string | null
   cardFrames?: number
+  caption?: string | null
   now: number
 }): Promise<{ created: string[]; updated: string[]; rejected: Array<{ accountId: string; reason: string }> }> {
   const problem = scheduleProblem(input.dueAt, input.now)
@@ -74,7 +75,7 @@ export async function createScheduledShares(input: {
         history: [...(cur?.history ?? []), { at: input.now, status: 'queued' as const, code: cur ? 'rescheduled' : 'scheduled' }].slice(-10),
         priority: 'normal',
         scheduledAt: input.dueAt,
-        payload: { mode: input.mode, by: input.uid, accountName: t.accountName, ...(input.cardKey ? { cardKey: input.cardKey, cardFrames: input.cardFrames ?? 1 } : {}) },
+        payload: { mode: input.mode, by: input.uid, accountName: t.accountName, ...(input.cardKey ? { cardKey: input.cardKey, cardFrames: input.cardFrames ?? 1, ...(input.caption ? { caption: input.caption } : {}) } : {}) },
       }
       tx.set(ref, job)
       return { ok: cur ? 'updated' : 'created' }
@@ -150,10 +151,10 @@ export async function runScheduledShare(job: AutomationJob): Promise<JobOutcome>
   if (!snap.exists) return { status: 'cancelled', code: 'news_removed', message: 'Haber silinmiş' }
   if ((snap.get('status') as string) !== 'published') return { status: 'cancelled', code: 'news_unpublished', message: 'Haber yayında değil' }
 
-  // KART GÖNDERİ: planlama anında çizilen kartlar
-  if (mode === 'post' && p.cardKey) {
+  // KART GÖNDERİ / HİKÂYE: planlama anında çizilen kartlar
+  if ((mode === 'post' || mode === 'story') && p.cardKey) {
     const { publishStoredCards } = await import('@/lib/newsCards/newsCardShare')
-    const res = await publishStoredCards({ newsId: job.newsId, key: p.cardKey, platform: job.platform as 'instagram' | 'facebook', accountId: job.accountId, actorUid: by, trigger: 'scheduled' })
+    const res = await publishStoredCards({ newsId: job.newsId, key: p.cardKey, platform: job.platform as 'instagram' | 'facebook', accountId: job.accountId, actorUid: by, trigger: 'scheduled', format: mode, caption: p.caption ?? null })
     return outcomeOf(res)
   }
   const { publishOneSocial } = await import('./publishOneSocial')

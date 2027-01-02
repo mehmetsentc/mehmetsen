@@ -143,12 +143,12 @@ function PostHead({ c, account, showAccount }: { c: Comment; account?: StudioAcc
             <PlatformBadge p={c.platform} className="h-4 w-4 ring-0" /> {PLATFORM[c.platform]?.label}
           </span>
           {c.post.permalink ? (
-            <a href={c.post.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+            <a href={c.post.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline max-lg:min-h-11 max-lg:min-w-11">
               Gönderiyi aç <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
           ) : null}
           {c.post.newsUrl ? (
-            <a href={c.post.newsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+            <a href={c.post.newsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline max-lg:min-h-11 max-lg:min-w-11">
               Haber <Globe className="h-3 w-3" aria-hidden />
             </a>
           ) : null}

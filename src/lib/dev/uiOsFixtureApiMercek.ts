@@ -150,6 +150,33 @@ function freshDetail() {
 let plain: EditProject | null = null
 const plainProject = () => (plain ??= (() => { const { mercek: _m, ...p } = getProject(); return { ...p, id: 'e_siradan1', title: 'Sıradan video projesi', assets: p.assets.filter((a) => a.id !== 'a_bos'), clips: p.clips.filter((c) => c.assetId !== 'a_bos').map(({ slot: _s, ...c }) => c) } as EditProject })())
 
+/** Dikey, dolu proje: üç fotoğraf, bir video, başlık, altyazı, ses ve müzik (`e_dolu916`). Medya /public içindedir. */
+/** Yenilemeden sonra da okunur: «kapat, yeniden aç» denemesi için */
+const FULL_KEY = 'uios:e_dolu916'
+const savedFull = (): EditProject | null => { try { return JSON.parse(sessionStorage.getItem(FULL_KEY) ?? 'null') } catch { return null } }
+let full: EditProject | null = null
+const fullProject = () => (full ??= savedFull() ?? (() => {
+  const base = getProject()
+  const k = base.clips.find((c) => c.assetId !== 'a_bos')!
+  const t = base.texts[0]!
+  const pic = (id: string, name: string, file: string): EditAsset => ({ id, kind: 'image', source: 'upload', url: `/reels/kartlar/${file}.jpg`, name, durationMs: null, addedAt: T0 } as EditAsset)
+  const ids = ['f_cadde', 'f_mahalle', 'f_yol', 'f_cadde']
+  const { mercek: _m, ...rest } = base
+  return {
+    ...rest, id: 'e_dolu916', title: 'Yağmurda trafik: üç görüntü', aspect: '9:16',
+    assets: [pic('f_cadde', 'cadde.jpg', 'egitim'), pic('f_mahalle', 'mahalle.jpg', 'dunya'), pic('f_yol', 'yol.jpg', 'asayis'), { ...base.assets.find((a) => a.id === 'a_ses')!, url: silence(14_000), durationMs: 14_000 }],
+    clips: ids.map((assetId, i) => { const { slot: _s, ...c } = k; return { ...c, id: `d${String(i).padStart(9, '0')}`, assetId, inMs: 0, outMs: 3500, fit: 'cover' } }),
+    texts: [
+      { ...t, id: 'b000000001', text: 'Sağanak trafiği yavaşlattı', style: 'baslik', startMs: 0, endMs: 3400, x: 0.5, y: 0.2, size: 84 },
+      ...['Kent merkezinde sabah yağmur başladı.', 'Sürücüler hızını düşürdü.', 'Yaya geçitlerinde sıra oluştu.', 'Yağışın akşam dinmesi bekleniyor.'].map((text, i) => ({ ...t, id: `y${String(i).padStart(9, '0')}`, text, style: 'altyazi', startMs: i * 3500 + 50, endMs: i * 3500 + 3400, x: 0.5, y: 0.74, size: 60 })),
+    ] as EditProject['texts'],
+    audio: [
+      { id: 'v000000002', kind: 'voice', assetId: 'a_ses', music: null, text: 'Seslendirme', startMs: 0, endMs: null, volume: 1, fade: false },
+      { id: 'm000000002', kind: 'music', assetId: null, music: 'sakin', text: null, startMs: 0, endMs: null, volume: 0.2, fade: true },
+    ] as EditProject['audio'],
+  } as EditProject
+})())
+
 /** Uzun video dayanıklılığı: 98 görüntü yeri, her cümle altyazı; `e_stres20dk` ve `e_stres30dk`. */
 const stress: Record<string, EditProject> = {}
 function stressProject(minutes: number): EditProject {
@@ -169,6 +196,8 @@ function stressProject(minutes: number): EditProject {
 }
 
 export const MERCEK_FIXTURE_ROUTES: FixtureRoute[] = [
+  { method: 'GET', path: '/api/admin/video/projects/e_dolu916', respond: () => ({ json: { ok: true, project: fullProject() } }) },
+  { method: 'PATCH', path: '/api/admin/video/projects/e_dolu916', respond: ({ body }) => { full = { ...fullProject(), ...(body as Partial<EditProject>), id: 'e_dolu916' } as EditProject; try { sessionStorage.setItem(FULL_KEY, JSON.stringify(full)) } catch { /* depo kapalı */ } return { json: { ok: true, project: full } } } },
   { method: 'GET', path: /^\/api\/admin\/video\/projects\/e_stres(20|30)dk$/, respond: ({ pathname }) => ({ json: { ok: true, project: stressProject(pathname.includes('30') ? 30 : 20) } }) },
   { method: 'PATCH', path: /^\/api\/admin\/video\/projects\/e_stres(20|30)dk$/, respond: ({ pathname, body }) => { const m = pathname.includes('30') ? 30 : 20; const { title, caption, aspect, clips, texts, audio, closing } = { ...stressProject(m), ...(body as Partial<EditProject>) }; stress[m] = { ...stressProject(m), title, caption, aspect, clips, texts, audio, closing }; return { json: { ok: true, project: stress[m] } } } },
   { method: 'POST', path: `${M}/research`, respond: ({ body }) => { const b = body as { question: string; startKind: string }; fresh = { title: b.question, own: b.startKind === 'OWN', plan: false, researched: false, until: 0, kind: '', made: false }; return { json: { id: 'r_yeni' } } } },

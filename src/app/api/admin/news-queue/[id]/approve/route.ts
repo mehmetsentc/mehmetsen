@@ -12,6 +12,8 @@ import { revalidatePath } from 'next/cache'
 import { verifyAdminRequest } from '@/lib/adminAuth'
 import { Collections, getAdminFirestore } from '@/lib/firebase/admin'
 import { revalidateHomeFeedCaches, revalidatePublishedNews } from '@/lib/revalidateHome'
+import { claimApproval } from '@/lib/editorial/approvalClaim'
+import { draftConflictOf } from '@/lib/editorial/draftConflict'
 import { buildNewsSlug } from '@/lib/newsSlug'
 import { normalizePublishedLocalCategory } from '@/lib/news/nationalLocalCategoryRouting'
 import { notifyPublishedArticle } from '@/lib/indexNow'
@@ -81,7 +83,18 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   if (queueData.status === 'published') {
-    return NextResponse.json({ error: 'Bu haber zaten yayınlanmış' }, { status: 409 })
+    return NextResponse.json(draftConflictOf('already approved'), { status: 409 })
+  }
+
+  let claim: Awaited<ReturnType<typeof claimApproval>>
+  try {
+    claim = await claimApproval(db, queueRef, (cur) => {
+      if (cur.status === 'published') throw new Error('Draft already approved')
+    })
+  } catch (err) {
+    const conflict = draftConflictOf(err instanceof Error ? err.message : '')
+    if (conflict) return NextResponse.json(conflict, { status: 409 })
+    throw err
   }
 
   // Trend / influencer girdisi kendi metnini üretmiştir; diğerleri önce AI ile yazılır.
@@ -104,6 +117,7 @@ export async function POST(request: Request, context: RouteContext) {
         aiEditorId: input.preferredAiEditorId ?? '',
       })
     } catch (err) {
+      await claim.release()
       const message = err instanceof Error ? err.message : String(err)
       return NextResponse.json({ error: message }, { status: 503 })
     }
@@ -157,7 +171,7 @@ export async function POST(request: Request, context: RouteContext) {
     ...publicationProvenanceFields(authz),
   }
 
-  const newsRef = db.collection(Collections.NEWS).doc()
+  const newsRef = db.collection(Collections.NEWS).doc(claim.newsId)
   await newsRef.set(newsDoc)
   {
     const dueAutomation = await onNewsWritten({ newsId: newsRef.id, data: newsDoc as Record<string, unknown>, becamePublished: true, wasPublished: false, now: Date.now() })
@@ -166,6 +180,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   await queueRef.update({
     status: 'published',
+    approvalClaim: null,
     publishedNewsId: newsRef.id,
     updatedAt: now,
     lastError: null,

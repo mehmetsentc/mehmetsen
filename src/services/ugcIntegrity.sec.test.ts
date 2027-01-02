@@ -68,7 +68,20 @@ function collection(name: string) {
     add: async (data: Doc) => { const r = docRef(name, `auto_${++autoId}`); await r.set(data); return r },
   }
 }
-const fakeFirestore = { collection, batch: () => ({ set() {}, update() {}, delete() {}, commit: async () => {} }) }
+type Ref = ReturnType<typeof docRef>
+let txChain: Promise<unknown> = Promise.resolve()
+/** İşlemler sırayla koşar (Firestore'un kilidi gibi). */
+const runTransaction = <T,>(fn: (tx: { get: (r: Ref) => ReturnType<Ref['get']>; update: (r: Ref, p: Doc) => void; set: (r: Ref, p: Doc) => void }) => Promise<T>): Promise<T> => {
+  const run = txChain.then(async () => {
+    const writes: Array<() => Promise<void>> = []
+    const out = await fn({ get: (r) => r.get(), update: (r, p) => void writes.push(() => r.update(p)), set: (r, p) => void writes.push(() => r.set(p)) })
+    for (const w of writes) await w()
+    return out
+  })
+  txChain = run.catch(() => undefined)
+  return run
+}
+const fakeFirestore = { collection, runTransaction, batch: () => ({ set() {}, update() {}, delete() {}, commit: async () => {} }) }
 
 const { syncCrawlerEditorial, processNewsroomArticle } = vi.hoisted(() => ({
   syncCrawlerEditorial: vi.fn().mockResolvedValue(undefined),
@@ -124,6 +137,7 @@ import {
   normalizeUgcDraftForPublication,
   partitionBulkApprovalCandidates,
 } from '@/lib/editorial/ugcPublicationBoundary'
+import { draftConflictOf } from '@/lib/editorial/draftConflict'
 import { newsDraftService } from '@/services/newsDraftService'
 import { POST as bulkApprove } from '@/app/api/admin/news-drafts/bulk-approve/route'
 import { POST as flushPending } from '@/app/api/admin/newsroom/flush-pending/route'
@@ -306,6 +320,74 @@ describe('approveDraft — UGC at the canonical publication boundary', () => {
     drafts().set('d-ai', aiDraft())
     await newsDraftService.approveDraft('d-ai', { uid: 'u-me' }, { mode: 'bulk' })
     expect(syncCrawlerEditorial).toHaveBeenCalledWith(expect.objectContaining({ rawArticleId: 'raw_ai1', status: 'published' }))
+  })
+})
+
+describe('approveDraft — çift onay ve çakışma (T03/T04)', () => {
+  const me = { uid: 'u-me' }
+  it('aynı anda iki onay tek haber yayımlar; ikincisi açık hata alır', async () => {
+    drafts().set('d-1', aiDraft())
+    const r = await Promise.allSettled([newsDraftService.approveDraft('d-1', me), newsDraftService.approveDraft('d-1', me)])
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(news()).toHaveLength(1)
+    await expect(newsDraftService.approveDraft('d-1', me)).rejects.toThrow('already approved')
+    expect(news()).toHaveLength(1)
+  })
+  it('haber yazıldı ama taslak güncellenemediyse yeniden deneme aynı haberi kullanır', async () => {
+    // onay hakkı önceki denemeden kalmış, haber belgesi yazılmış
+    colMap('news').set('n-rezerve', { title: 'yarım', status: 'published' })
+    drafts().set('d-2', aiDraft({ approvalClaim: { id: 'x', at: 0, newsId: 'n-rezerve' } }))
+    const out = await newsDraftService.approveDraft('d-2', me)
+    expect(out.newsId).toBe('n-rezerve')
+    expect(news()).toHaveLength(1)
+  })
+  it('süren onay varken onay da red de 409 kodu alır', async () => {
+    drafts().set('d-3', aiDraft({ approvalClaim: { id: 'x', at: Date.now(), newsId: 'n-x' } }))
+    for (const run of [() => newsDraftService.approveDraft('d-3', me), () => newsDraftService.rejectDraft('d-3')]) {
+      const e = await run().catch((x: Error) => x)
+      expect(draftConflictOf((e as Error).message)?.code).toBe('approval_in_progress')
+    }
+    expect(news()).toHaveLength(0)
+  })
+  it('ekranda görülen sürüm eskiyse yayımlanmaz; yeni sürümle yayımlanır', async () => {
+    drafts().set('d-4', aiDraft({ updatedAt: 200 }))
+    await expect(newsDraftService.approveDraft('d-4', me, { seenAt: 100 })).rejects.toThrow('draft_changed')
+    await expect(newsDraftService.rejectDraft('d-4', 'x', 100)).rejects.toThrow('draft_changed')
+    expect(news()).toHaveLength(0)
+    await newsDraftService.approveDraft('d-4', me, { seenAt: 200 })
+    expect(news()).toHaveLength(1)
+  })
+  it('yayımlanmış haberin taslağı reddedilemez', async () => {
+    drafts().set('d-5', aiDraft())
+    await newsDraftService.approveDraft('d-5', me)
+    await expect(newsDraftService.rejectDraft('d-5')).rejects.toThrow('already approved')
+    expect(drafts().get('d-5')?.draftStatus).toBe('approved')
+  })
+  it('uç çakışmayı 409 ve kodla döner', async () => {
+    drafts().set('d-6', aiDraft({ updatedAt: 5 }))
+    const res = await approveOne(req('/api/admin/news-drafts/d-6/approve', 't-me', { seenAt: 4 }), { params: Promise.resolve({ id: 'd-6' }) })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'draft_changed' })
+  })
+  it('yayın adımı hata verirse hak bırakılır, hemen yeniden denenebilir', async () => {
+    drafts().set('d-7', aiDraft({ content: '', summary: '', description: '', spot: '' }))
+    await expect(newsDraftService.approveDraft('d-7', me)).rejects.toThrow('empty_content')
+    drafts().set('d-7', { ...aiDraft(), approvalClaim: drafts().get('d-7')?.approvalClaim })
+    await newsDraftService.approveDraft('d-7', me)
+    expect(news()).toHaveLength(1)
+  })
+})
+
+describe('haber kuyruğu onayı — çift onay', () => {
+  it('aynı anda iki istek tek haber yayımlar, ikincisi 409 alır', async () => {
+    vi.doMock('@/lib/adminAuth', () => ({ verifyAdminRequest: async () => ({ uid: 'u-me' }) }))
+    const { POST } = await import('@/app/api/admin/news-queue/[id]/approve/route')
+    colMap('newsQueue').set('q-1', { status: 'pending', input: { originalTitle: 'Kuyruk haberi', originalContent: BODY, skipAiRewrite: true } })
+    const go = () => POST(req('/api/admin/news-queue/q-1/approve', 't-me'), { params: Promise.resolve({ id: 'q-1' }) })
+    const r = await Promise.all([go(), go()])
+    expect(r.map((x) => x.status).sort()).toEqual([200, 409])
+    expect((await go()).status).toBe(409)
+    expect(news()).toHaveLength(1)
   })
 })
 

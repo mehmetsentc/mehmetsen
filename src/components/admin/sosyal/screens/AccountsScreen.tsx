@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, Building2, CalendarClock, CheckCircle2, CircleDashed, LayoutGrid, List, MapPin, MessageSquare, Plus, RefreshCw, SlidersHorizontal, Users, X, XCircle, Inbox as InboxIcon } from 'lucide-react'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { cn } from '@/lib/utils'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { TURKEY_REGIONS, regionOf } from '@/constants/turkeyRegions'
@@ -229,6 +230,7 @@ export function AccountsScreen() {
     return m
   }, [list])
   const provinceCount = useMemo(() => new Set(accounts.flatMap(citiesOf)).size, [accounts])
+  const isPhone = useIsMobileAdminViewport() === true
   const activeMore = [f.il, f.bolge, f.marka, f.kat, f.durum, f.yetki].filter(Boolean).length
   const reset = () => {
     setF((x) => ({ ...readFilters(null), gorunum: x.gorunum, grup: x.grup }))
@@ -243,13 +245,15 @@ export function AccountsScreen() {
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={f.q} onChange={(v) => set('q', v)} placeholder="Hesap, il veya marka ara…" className="w-full sm:w-[300px]" />
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className={cn(btnSecondary, 'lg:hidden max-sm:px-2.5', activeMore && 'border-[rgb(var(--color-brand))]')} aria-label="Süzgeçler">
-          <SlidersHorizontal className="h-4 w-4" aria-hidden /> <span className="max-sm:hidden">Süzgeçler</span>{activeMore ? ` (${activeMore})` : ''}
+          <SlidersHorizontal className="h-4 w-4" aria-hidden /> <span>Süzgeçler</span>{activeMore ? ` (${activeMore})` : ''}
         </button>
+        <div className={cn('flex flex-wrap items-center gap-2', !more && 'max-lg:hidden')}>
         <Toggle on={f.msg} onClick={() => set('msg', !f.msg)} disabled={!central} title={central ? undefined : 'Mesaj sayıları yalnız merkez yöneticiye açık'} icon={<InboxIcon className="h-4 w-4" aria-hidden />} label="Cevap bekleyen mesaj" short="Mesaj" />
         <Toggle on={f.yorum} onClick={() => set('yorum', !f.yorum)} disabled={!central} icon={<MessageSquare className="h-4 w-4" aria-hidden />} label="Cevap bekleyen yorum" short="Yorum" />
         <Toggle on={f.yetki === 'eksik'} onClick={() => set('yetki', f.yetki === 'eksik' ? '' : 'eksik')} warn icon={<AlertTriangle className="h-4 w-4" aria-hidden />} label="Eksik izin" />
+        </div>
         <div className="ml-auto flex items-center gap-1">
-          <button type="button" onClick={() => set('grup', f.grup === 'il' ? 'yok' : 'il')} aria-pressed={f.grup === 'il'} className={cn(btnGhost, 'h-8 px-2.5 text-[12.5px]', f.grup === 'il' && 'bg-[rgb(var(--color-surface))]')} title="Hesapları il başlıklarıyla grupla">
+          <button type="button" onClick={() => set('grup', f.grup === 'il' ? 'yok' : 'il')} aria-pressed={f.grup === 'il'} aria-label="İle göre grupla" className={cn(btnGhost, 'h-8 px-2.5 text-[12.5px] max-lg:h-11 max-lg:min-w-11', f.grup === 'il' && 'bg-[rgb(var(--color-surface))]')} title="Hesapları il başlıklarıyla grupla">
             <MapPin className="h-4 w-4" aria-hidden /> <span className="max-sm:hidden">İle göre grupla</span>
           </button>
           <button type="button" onClick={() => openWizard(!adding)} disabled={!me.data} aria-expanded={adding} title={me.error ? `Yetkiler okunamadı: ${me.error}` : 'Yeni hesap bağla'} aria-label="Yeni hesap ekle" className={cn(btnPrimary, 'h-8 px-2.5 text-[12.5px]')}>
@@ -258,7 +262,7 @@ export function AccountsScreen() {
           <button type="button" onClick={() => void reload()} className={cn(btnGhost, 'h-8 w-8 px-0')} title="Yenile" aria-label="Hesapları yenile">
             <RefreshCw className="h-4 w-4" aria-hidden />
           </button>
-          <div role="group" aria-label="Görünüm" className="flex rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-0.5">
+          <div role="group" aria-label="Görünüm" className="flex max-lg:hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-0.5">
             <ViewBtn on={f.gorunum === 'liste'} onClick={() => set('gorunum', 'liste')} icon={<List className="h-4 w-4" aria-hidden />} label="Liste" />
             <ViewBtn on={f.gorunum === 'kart'} onClick={() => set('gorunum', 'kart')} icon={<LayoutGrid className="h-4 w-4" aria-hidden />} label="Kart" />
           </div>
@@ -306,7 +310,7 @@ export function AccountsScreen() {
         <div className={cn(card, 'mt-3')}>
           <Empty icon={<Users />} title={accounts.length ? 'Süzgeçlere uyan hesap yok' : 'Görebildiğiniz hesap yok'} text={accounts.length ? 'Aramayı ya da süzgeçleri değiştirin.' : 'Size bağlı ya da yönetiminize verilmiş bir sosyal hesap bulunmuyor.'} action={accounts.length ? <button type="button" onClick={reset} className={btnSecondary}>Süzgeçleri temizle</button> : me.data ? <button type="button" onClick={() => openWizard(true)} className={btnPrimary}>Yeni hesap ekle</button> : undefined} />
         </div>
-      ) : f.gorunum === 'kart' ? (
+      ) : f.gorunum === 'kart' && !isPhone ? (
         <div className="mt-3 space-y-5">
           {groups.map((g) => (
             <section key={g.key || 'all'} aria-label={g.key ? groupLabel(g.key) : 'Hesaplar'}>
@@ -524,7 +528,7 @@ function Select({ label, value, onChange, options, empty = 'Tümü' }: { label: 
 
 function Chip({ active, onClick, label, count, glyph }: { active: boolean; onClick: () => void; label: string; count: number; glyph?: Platform }) {
   return (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors', active ? 'border-transparent bg-[rgb(var(--admin-sidebar))] text-white dark:text-[rgb(var(--admin-sidebar))]' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:bg-[rgb(var(--color-surface))]', focus)}>
+    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors', active ? 'border-transparent bg-[rgb(var(--admin-sidebar))] text-white dark:text-[rgb(var(--admin-sidebar))] max-lg:!bg-[rgb(var(--color-brand))] max-lg:!text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:bg-[rgb(var(--color-surface))]', focus)}>
       {/* Siyah logolu platformlar (Threads, TikTok) koyu temada görünmez olmasın: metin rengini kullanır */}
       {glyph ? <span style={{ color: active || glyph === 'threads' || glyph === 'tiktok' ? undefined : PLATFORM[glyph].color }}><PlatformGlyph p={glyph} /></span> : null}
       {label}
@@ -596,36 +600,27 @@ function AccountCard({ a }: { a: StudioAccount }) {
 function AccountRow({ a, brand }: { a: StudioAccount; brand: string }) {
   const w = a.workload
   const city = citiesOf(a)
+  const miss = missingCaps(a).length
+  const unk = unverifiedCaps(a).length
   return (
-    <li className="px-3 py-2.5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Link href={accountHref(a.id)} className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-md', focus)}>
-          <AccountAvatar account={a} size={34} />
-          <span className="min-w-0">
-            <span className="block truncate text-[13.5px] font-semibold">{a.displayName}</span>
-            <span className={cn('block truncate text-[12px]', muted)}>
-              {a.username ? `@${a.username}` : PLATFORM[a.platform].label}
-              {city.length > 1 ? ` · ${city.length} il` : city[0] ? ` · ${provinceName(city[0])}` : ''}
-              {brand ? ` · ${brand}` : ''}
-            </span>
+    <li>
+      <Link href={accountHref(a.id)} className={cn('flex min-h-[72px] min-w-0 items-center gap-3 px-3 py-2.5', focus)}>
+        <AccountAvatar account={a} size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold">{a.displayName}</span>
+          <span className={cn('block truncate text-[13px]', muted)}>
+            {a.username ? `@${a.username}` : PLATFORM[a.platform].label}
+            {city.length > 1 ? ` · ${city.length} il` : city[0] ? ` · ${provinceName(city[0])}` : ''}
+            {brand ? ` · ${brand}` : ''}
           </span>
-        </Link>
+          <span className={cn('block truncate text-[13px]', muted)}>
+            {miss ? <span className="text-red-700 dark:text-red-300">{miss} izin eksik</span> : unk ? <span className="text-amber-800 dark:text-[#EDB64F]">{unk} izin doğrulanmadı</span> : 'İzinler tam'}
+            {w?.awaitingMessages ? ` · ${w.awaitingMessages} mesaj` : ''}
+            {w?.awaitingComments ? ` · ${w.awaitingComments} yorum` : ''}
+          </span>
+        </span>
         <StatePill a={a} />
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[44px] text-[12.5px]">
-        <span className="inline-flex items-center gap-1" title="Cevap bekleyen mesaj">
-          <InboxIcon className={cn('h-3.5 w-3.5', muted)} aria-hidden /> <WorkNum href={accountHref(a.id, 'mesajlar')} n={w?.awaitingMessages} title="Cevap bekleyen mesaj" />
-        </span>
-        <span className="inline-flex items-center gap-1" title="Cevap bekleyen yorum">
-          <MessageSquare className={cn('h-3.5 w-3.5', muted)} aria-hidden /> <WorkNum href={accountHref(a.id, 'yorumlar')} n={w?.awaitingComments} title="Cevap bekleyen yorum" />
-        </span>
-        <span className="inline-flex items-center gap-1" title="Planlı paylaşım">
-          <CalendarClock className={cn('h-3.5 w-3.5', muted)} aria-hidden /> <WorkNum href={accountHref(a.id, 'takvim')} n={w?.scheduled} title="Planlı paylaşım" />
-        </span>
-        <span className="ml-auto">
-          <PermSummary a={a} compact />
-        </span>
-      </div>
+      </Link>
     </li>
   )
 }

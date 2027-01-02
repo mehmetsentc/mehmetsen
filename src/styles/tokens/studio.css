@@ -289,3 +289,43 @@ html[data-studio-v2] .st-scroll { scrollbar-width: thin; scrollbar-color: rgb(va
 html[data-studio-v2] [data-job-tracker] :is([class*='text-fuchsia']) { color: rgb(var(--st-brand-ink)); }
 html[data-studio-v2] [data-job-tracker] .bg-fuchsia-600 { background: rgb(var(--color-brand)); }
 html[data-studio-v2] [data-job-tracker] .bg-fuchsia-100 { background: rgb(var(--color-surface)); }
+
+/*
+ * TELEFON (< 1024px): stüdyo ekranları da mobil yönetim paletini ve ölçülerini kullanır (admin.css «MOBİL YÖNETİM» ile aynı değerler).
+ * Masaüstü stüdyo teması değişmez.
+ */
+@media (max-width: 1023px) {
+  html.dark[data-studio-v2] :is(.admin-shell, body),
+  html.dark .admin-shell .st-pro {
+    --bg-base: 16 21 28;
+    --bg-subtle: 21 28 37;
+    --bg-muted: 33 44 56;
+    --bg-card: 26 34 45;
+    --bg-elevated: 33 44 56;
+    --border-subtle: 42 55 69;
+    --border-default: 52 68 84;
+    --border-strong: 110 130 152;
+    --text-primary: 244 246 248;
+    --text-body: 226 232 238;
+    --text-secondary: 170 183 199;
+    --text-tertiary: 170 183 199;
+    --text-muted: 170 183 199;
+    --nav-hover: 33 44 56;
+    --color-brand: 185 29 57;
+    --color-primary: 185 29 57;
+    --st-control: 82 102 124;
+    --st-off-soft: 33 44 56;
+    --st-ok: 57 185 138;
+    --st-warn: 237 182 79;
+    --st-info: 101 169 232;
+    --st-link: 101 169 232;
+    --st-focus: 101 169 232;
+  }
+  html :where(.st-btn, .st-chip, .st-segment > button, .st-segment > a, .st-input, .st-menu-item) { min-height: 44px; }
+  html :where(.st-icon-btn) { min-width: 44px; min-height: 44px; }
+  html :where(.st-segment) { @apply gap-1.5 bg-transparent p-0; }
+  html :where(.st-segment > button, .st-segment > a) { @apply rounded-xl bg-[rgb(var(--color-surface))]; }
+  html :where(.st-chip) { @apply rounded-xl; }
+  html :where(.st-segment > :is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page']), .st-chip:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true'])),
+  html.dark :where(.st-segment > :is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])) { @apply border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white; box-shadow: none; }
+}

@@ -92,7 +92,7 @@ export function ToastViewport() {
             actionButton: 'bg-brand-500 text-white',
             cancelButton: 'bg-bg-subtle text-text-secondary',
             closeButton:
-              'pointer-events-auto z-20 text-text-tertiary hover:text-text-primary',
+              "pointer-events-auto z-20 text-text-tertiary hover:text-text-primary max-lg:before:absolute max-lg:before:-inset-3 max-lg:before:content-['']",
           },
         }}
       />

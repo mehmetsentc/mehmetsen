@@ -46,7 +46,10 @@ export type NewsCardContent = {
   note: string
   /** manset şablonu için tema kimliği (CARD_THEMES anahtarı) */
   theme?: string
+  /** Görselin kadrajdaki yeri (0–1) ve yakınlaştırması (1–3); verilmezse ortadan kırpılır */
+  focus?: CardFocus
 }
+export type CardFocus = { x: number; y: number; zoom: number }
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -267,6 +270,23 @@ export function suggestCardTemplate(n: NewsCardInput & { categoryId?: string | n
   return 'manset'
 }
 
+/** Kadraj: sınır dışı değer kırpılır; varsayılan kadraj hiç yazılmaz ki eski kartların anahtarı değişmesin. */
+export function parseFocus(v: unknown): CardFocus | null {
+  if (!v || typeof v !== 'object') return null
+  const f = v as Record<string, unknown>
+  const n = (k: string, min: number, max: number, d: number) => (typeof f[k] === 'number' && Number.isFinite(f[k]) ? Math.round(Math.min(max, Math.max(min, f[k] as number)) * 100) / 100 : d)
+  const out = { x: n('x', 0, 1, 0.5), y: n('y', 0, 1, 0.5), zoom: n('zoom', 1, 3, 1) }
+  return out.x === 0.5 && out.y === 0.5 && out.zoom === 1 ? null : out
+}
+
+/** Kaynak görselden alınacak dikdörtgen: alanı tam doldurur, görselin dışına taşmaz. */
+export function coverRect(iw: number, ih: number, w: number, h: number, f?: CardFocus | null): { sx: number; sy: number; sw: number; sh: number } {
+  const s = Math.max(w / iw, h / ih) * (f?.zoom ?? 1)
+  const sw = w / s
+  const sh = h / s
+  return { sx: (iw - sw) * (f?.x ?? 0.5), sy: (ih - sh) * (f?.y ?? 0.5), sw, sh }
+}
+
 /** Panelden gelen elle düzeltmeler (yalnız bilinen alanlar, uzunluk sınırlı). */
 /**
  * `opts.allowedImages`: görsel yalnız haberin KENDİ görsellerinden biriyle değiştirilebilir (çok görselli haberde
@@ -309,6 +329,8 @@ export function applyCardEdits(c: NewsCardContent, e: unknown, opts: { allowedIm
   if (imageUrl && opts.allowedImages?.includes(imageUrl)) out.imageUrl = imageUrl
   const theme = s(o.theme, 40)
   if (theme) out.theme = theme
+  const focus = parseFocus(o.focus)
+  if (focus) out.focus = focus
   if (Array.isArray(o.facts)) {
     out.facts = o.facts
       .map((x) => (x && typeof x === 'object' ? { value: s((x as Record<string, unknown>).value, 16) ?? '', label: s((x as Record<string, unknown>).label, 120) ?? '' } : null))
@@ -316,6 +338,22 @@ export function applyCardEdits(c: NewsCardContent, e: unknown, opts: { allowedIm
       .slice(0, 3)
   }
   return out
+}
+
+/** Çizim sürümü: anahtara ve dosya kaydına yazılır. Görünüm değişirse artırılır. */
+export const CARD_VERSION = 1
+
+export const CARD_ASPECTS = ['4:5', '9:16', '1:1'] as const
+export type CardAspectId = (typeof CARD_ASPECTS)[number]
+/** Threads ve YouTube görsel kartı almaz; hedef sessizce atlanmaz, bu neden gösterilir. */
+export const CARD_PLATFORM_REASON = 'Görsel kart yalnız Instagram ve Facebook hesaplarına gönderilir; bu hesaba gönderilmedi'
+export type CardFormat = 'post' | 'story'
+export const isCardAspect = (v: unknown): v is CardAspectId => typeof v === 'string' && (CARD_ASPECTS as readonly string[]).includes(v)
+
+/** Biçim ile oran uyumu; uyumsuzsa nedeni. Hikâye tam ekrandır, Instagram gönderisi 9:16 kabul etmez. */
+export function cardAspectProblem(format: CardFormat, aspect: CardAspectId, platform?: string): string | null {
+  if (format === 'story') return aspect === '9:16' ? null : 'Hikâye 9:16 kart ister; kartı hikâye olarak yeniden hazırlayın'
+  return aspect === '9:16' && platform !== 'facebook' ? 'Instagram gönderisi 9:16 kart kabul etmez; 4:5 ya da 1:1 seçin' : null
 }
 
 export const isNewsCardTemplate = (v: unknown): v is NewsCardTemplate => typeof v === 'string' && (NEWS_CARD_TEMPLATES as readonly string[]).includes(v)

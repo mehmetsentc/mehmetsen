@@ -7,7 +7,7 @@
  * 1024 px altında: tuval üstte, çizelge altta, araçlar en altta; araç ve özellik panelleri alttan açılır.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { ArrowLeft, Blend, Captions, Check, ChevronDown, Download, FileSearch, Moon, Sun, Eye, Film, LayoutTemplate, Loader2, Music, ListOrdered, PanelLeftClose, PanelRightClose, Pause, Play, PanelRightOpen, Redo2, ScrollText, Search, Shuffle, SlidersHorizontal, Smile, Sparkles, Type, Undo2, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Blend, Captions, Check, ChevronDown, Download, FileSearch, Frame, Moon, Sun, Eye, Film, LayoutTemplate, Loader2, Music, ListOrdered, PanelLeftClose, PanelRightClose, Pause, Play, PanelRightOpen, Redo2, ScrollText, Search, Scissors, Shuffle, SlidersHorizontal, Smile, Sparkles, Type, Undo2, X, Zap, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import type { SaverState } from '@/lib/drafts/draftSaver'
@@ -28,6 +28,7 @@ import { chapterAt, chaptersOf } from './chapters'
 import { ClipView } from './ClipView'
 import { DrawPanel, type DrawStyle } from './DrawPanel'
 import { MercekStart } from './MercekStart'
+import { CutPanel, LayersPanel, PhoneFooter, type PhoneCtl } from './PhoneTools'
 import { Timeline } from './Timeline'
 import { useTheme } from '@/store/themeContext'
 import { RATIO, fmt, withEffect, type Draft, type Sel, type TL } from './shared'
@@ -93,7 +94,7 @@ export interface KurguCtl {
   dialogs: ReactNode
 }
 
-type Tool = 'mercek' | 'guide' | 'media' | 'script' | 'audio' | 'text' | 'sticker' | 'effect' | 'transition' | 'caption' | 'filter' | 'template' | 'ai'
+type Tool = 'cut' | 'layers' | 'mercek' | 'guide' | 'media' | 'script' | 'audio' | 'text' | 'sticker' | 'effect' | 'transition' | 'caption' | 'filter' | 'template' | 'ai'
 const ALL_TOOLS: Array<{ id: Tool; label: string; icon: LucideIcon; only?: 'mercek' | 'plain' }> = [
   { id: 'guide', label: 'Bölüm', icon: ListOrdered, only: 'mercek' },
   { id: 'media', label: 'Medya', icon: Film },
@@ -109,7 +110,9 @@ const ALL_TOOLS: Array<{ id: Tool; label: string; icon: LucideIcon; only?: 'merc
   { id: 'filter', label: 'Filtre', icon: Blend },
   { id: 'template', label: 'Şablon', icon: LayoutTemplate, only: 'plain' },
 ]
-const PANEL_TITLE: Record<Tool, string> = { guide: 'Bölüm rehberi', media: 'Medya kaynakları', audio: 'Ses katmanları', text: 'Metin ve başlık', caption: 'Altyazı', effect: 'Efektler', transition: 'Geçişler', ai: 'AI ile üret', script: 'Senaryo', mercek: 'MERCEK', sticker: 'Çıkartmalar', filter: 'Filtreler', template: 'Şablonlar' }
+/** Telefon: en sık kullanılan altı araç önde, kalanlar sağa kaydırınca */
+const PHONE_FIRST: Array<(typeof ALL_TOOLS)[number]> = [{ id: 'cut', label: 'Kes', icon: Scissors }, ...(['text', 'audio', 'caption', 'template', 'ai', 'media'] as const).map((id) => ALL_TOOLS.find((x) => x.id === id)!)]
+const PANEL_TITLE: Record<Tool, string> = { cut: 'Kes ve sırala', layers: 'Katmanlar',  guide: 'Bölüm rehberi', media: 'Medya kaynakları', audio: 'Ses katmanları', text: 'Metin ve başlık', caption: 'Altyazı', effect: 'Efektler', transition: 'Geçişler', ai: 'AI ile üret', script: 'Senaryo', mercek: 'MERCEK', sticker: 'Çıkartmalar', filter: 'Filtreler', template: 'Şablonlar' }
 const FX: Record<'effect' | 'transition' | 'filter', FxTab> = { effect: 'efekt', transition: 'gecis', filter: 'filtre' }
 
 interface Prefs {
@@ -131,6 +134,7 @@ const wide = () => window.matchMedia('(min-width: 1024px)').matches
 export function KurguEditorV2(c: KurguCtl) {
   const { p, d, sel, t, playing, mercek: m } = c
   const tools = ALL_TOOLS.filter((x) => x.only !== (m ? 'plain' : 'mercek'))
+  const phoneTools = [...(m ? tools.slice(0, 1) : []), ...PHONE_FIRST, ...tools.filter((x) => x.id !== 'guide' && !PHONE_FIRST.some((f) => f.id === x.id))]
   const root = useRef<HTMLDivElement>(null)
   const [prefs, setPrefs] = useState<Prefs>(PREFS)
   const [tool, setTool] = useState<Tool>(c.mercek ? 'guide' : 'media')
@@ -378,12 +382,13 @@ export function KurguEditorV2(c: KurguCtl) {
     slotCard: (k) => (m && k.slot ? <SlotCard slot={k.slot} ms={m.slot?.key === k.slot.key ? m.slot.ms : clipMs(k)} small={!wide()} onFind={() => find(k.slot!.key)} onFiles={(f) => m.placeFiles(k.slot!.key, f)} /> : null),
   }
   const toolName = PANEL_TITLE[tool]
+  const phone: PhoneCtl = { d, assets: c.assets, tl: c.tl, sel, setSel: c.setSel, seek, change: c.change, split: c.split, trimTo: c.trimTo, duplicate: c.duplicate, removeSel: c.removeSel, cropTarget: target ? () => c.crop(target.id) : null, synced: !!m }
   /** Boş çizelge dışa aktarılamaz; nedeni düğmenin yanında yazar. Sunucu da aynı kuralı uygular. */
   const blocked = d.clips.length ? null : 'Dışa aktarmak için önce klip ekleyin'
   const sheetCls = 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[72] max-lg:h-[min(54dvh,520px)] max-lg:rounded-t-2xl max-lg:border-t max-lg:shadow-[0_-12px_32px_rgb(9_16_28/0.28)] max-lg:pb-[env(safe-area-inset-bottom)]'
 
   return (
-    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Video düzenleyici" data-kurgu-v2="" onKeyDown={trap} className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[rgb(var(--bg-muted))] text-[rgb(var(--color-text))] !outline-none">
+    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Video düzenleyici" data-kurgu-v2="" onKeyDown={trap} className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[rgb(var(--bg-muted))] text-[rgb(var(--color-text))] !outline-none max-lg:pt-[env(safe-area-inset-top)] max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)]">
       <header data-kurgu="ust" className="flex h-14 shrink-0 items-center gap-1 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 sm:gap-2 sm:px-3">
         {preview ? (
           <>
@@ -392,7 +397,7 @@ export function KurguEditorV2(c: KurguCtl) {
           </>
         ) : (
           <>
-            <button type="button" onClick={c.onLeave} aria-label="Geri dön" title="Geri dön" className="st-btn st-btn-ghost px-2.5">
+            <button type="button" onClick={c.onLeave} aria-label="Geri dön" title="Geri dön" className="st-btn st-btn-ghost px-2.5 max-lg:min-w-11">
               <ArrowLeft aria-hidden="true" /> <span className="max-md:hidden">{m ? 'MERCEK' : 'Geri dön'}</span>
             </button>
             <span aria-hidden="true" className="h-6 w-px bg-[rgb(var(--color-border))] max-md:hidden" />
@@ -404,7 +409,7 @@ export function KurguEditorV2(c: KurguCtl) {
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 aria-label="Proje adı"
                 style={{ width: `${Math.min(40, Math.max(8, Math.round(d.title.length * 0.95) + 2))}ch` }}
-                className="h-9 min-w-0 max-w-full truncate rounded-lg border border-transparent bg-transparent px-2 text-[15px] font-semibold text-[rgb(var(--color-text))] hover:border-[rgb(var(--color-border))] focus:border-[rgb(var(--border-strong))] max-md:h-6"
+                className="h-9 min-w-0 max-w-full truncate rounded-lg border border-transparent bg-transparent px-2 text-[15px] font-semibold text-[rgb(var(--color-text))] hover:border-[rgb(var(--color-border))] focus:border-[rgb(var(--border-strong))] max-md:-my-2.5 max-lg:h-11"
               />
               <span className="flex shrink-0 items-center gap-1.5 max-md:px-2">
                 {c.save.status === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin text-[rgb(var(--color-muted))]" aria-hidden="true" /> : c.save.status === 'saved' && c.save.created ? <Check className="h-3.5 w-3.5 text-[rgb(var(--st-ok))]" aria-hidden="true" /> : null}
@@ -415,20 +420,18 @@ export function KurguEditorV2(c: KurguCtl) {
               <NewsContextLink newsId={p.linkedNewsId} label="Haberi aç" className="max-xl:hidden" />
               <NewsContextMenu newsId={p.linkedNewsId} />
             </div>
-            <IconButton icon={Undo2} label="Geri al (Ctrl+Z)" disabled={!c.canUndo} onClick={c.undo} className="lg:hidden" />
-            <IconButton icon={Redo2} label="Yinele (Ctrl+Shift+Z)" disabled={!c.canRedo} onClick={c.redo} className="lg:hidden" />
-            <IconButton icon={resolvedTheme === 'dark' ? Sun : Moon} label={resolvedTheme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'} onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} />
+            <IconButton icon={resolvedTheme === 'dark' ? Sun : Moon} label={resolvedTheme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'} onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} className="max-lg:hidden" />
             <span aria-hidden="true" className="mx-1 h-6 w-px bg-[rgb(var(--color-border))] max-md:hidden" />
             <div className="contents max-md:hidden">
               <RatioMenu value={d.aspect} onChange={c.setAspect} />
               <Button icon={Eye} onClick={() => setPreview(true)} disabled={!d.clips.length} className="max-md:hidden">Önizleme</Button>
             </div>
             <span className="md:hidden">
-              <OverflowMenu items={[{ label: 'Önizleme', icon: Eye, disabled: !d.clips.length, onSelect: () => setPreview(true) }, { label: 'Oran ve proje ayarları', icon: SlidersHorizontal, onSelect: () => (c.setSel(null), setSheet('inspect')) }]} />
+              <OverflowMenu items={[{ label: 'Önizleme', icon: Eye, disabled: !d.clips.length, onSelect: () => setPreview(true) }, { label: 'Oran ve proje ayarları', icon: SlidersHorizontal, onSelect: () => (c.setSel(null), setSheet('inspect')) }, { label: prefs.guides ? 'Güvenli alanı gizle' : 'Güvenli alanı göster', icon: Frame, onSelect: () => prefer({ guides: !prefs.guides }) }, { label: resolvedTheme === 'dark' ? 'Açık tema' : 'Koyu tema', icon: resolvedTheme === 'dark' ? Sun : Moon, onSelect: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark') }]} />
             </span>
-            {blocked ? <span id="kurgu-disa-neden" className="whitespace-nowrap text-[13px] text-[rgb(var(--st-warn))] max-lg:sr-only">{blocked}</span> : null}
-            <button type="button" onClick={c.openExport} disabled={!!blocked} aria-describedby={blocked ? 'kurgu-disa-neden' : undefined} title={blocked ?? undefined} aria-label="Dışa aktar" className="st-btn st-btn-primary max-sm:w-10 max-sm:px-0">
-              <Download aria-hidden="true" /> <span className="max-sm:hidden">Dışa aktar</span>
+            {blocked ? <span id="kurgu-disa-neden" className="whitespace-nowrap text-[13px] text-[rgb(var(--st-warn))] max-lg:hidden">{blocked}</span> : null}
+            <button type="button" onClick={c.openExport} disabled={!!blocked} aria-describedby={blocked ? 'kurgu-disa-neden' : undefined} title={blocked ?? undefined} aria-label="Dışa aktar" className="st-btn st-btn-primary max-lg:hidden">
+              <Download aria-hidden="true" /> <span>Dışa aktar</span>
             </button>
           </>
         )}
@@ -436,15 +439,16 @@ export function KurguEditorV2(c: KurguCtl) {
       <DraftNotice state={c.save} leaving={c.leaving} {...c.notice} />
 
       <div className="flex min-h-0 flex-1 max-lg:flex-col-reverse">
+        {preview || sheet ? null : <PhoneFooter c={phone} undo={c.undo} redo={c.redo} canUndo={c.canUndo} canRedo={c.canRedo} onLayers={() => openTool('layers')} onInspect={() => setSheet('inspect')} onExport={c.openExport} blocked={blocked} />}
         <ToolRail tools={tools} tool={tool} open={panelOpen} onPick={(id) => (id === tool ? setPanelOpen((x) => !x) : (setPanelOpen(true), openTool(id)))} className={cn('max-lg:hidden', preview && '!hidden')} />
-        <ToolNav tools={tools} tool={tool} open={sheet === 'tool'} onPick={pickTool} className={cn('bg-[rgb(var(--color-card))] pb-[env(safe-area-inset-bottom)] lg:hidden', preview && 'hidden')} />
+        <ToolNav tools={phoneTools} tool={tool} open={sheet === 'tool'} onPick={pickTool} className={cn('bg-[rgb(var(--color-card))] lg:hidden', sheet && 'pb-[env(safe-area-inset-bottom)]', preview && 'hidden')} />
 
         {/* telefonda tabaka açıkken çizelge gizlenir, tuval tabakanın üstünde tam görünür */}
-        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sheet && 'max-lg:pb-[calc(min(54dvh,520px)-56px)]')}>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-lg:[@media(orientation:landscape)_and_(max-height:480px)]:flex-row', sheet && 'max-lg:pb-[calc(min(54dvh,520px)-56px)]')}>
           <div className="flex min-h-0 flex-1">
             <section aria-label={toolName} data-kurgu="panel" className={cn('min-h-0 shrink-0 flex-col border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] lg:w-[272px] min-[1440px]:w-[300px]', panelOpen ? 'lg:flex' : 'lg:hidden', sheet === 'tool' ? 'flex' : 'hidden', preview && '!hidden', sheetCls)}>
               <PaneHead title={toolName} icon={PanelLeftClose} label="Sol paneli kapat" onHide={() => setPanelOpen(false)} onClose={() => setSheet(null)} />
-              <div key={tool} onClickCapture={go} className="st-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">{panel}</div>
+              <div key={tool} onClickCapture={go} className="st-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">{tool === 'cut' ? <CutPanel {...phone} /> : tool === 'layers' ? <LayersPanel {...phone} /> : panel}</div>
             </section>
 
             <section aria-label="Tuval" data-kurgu="orta" className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -455,7 +459,7 @@ export function KurguEditorV2(c: KurguCtl) {
                 </div>
               )}
               {c.player(o)}
-              <Transport t={t} total={c.total + c.hold} playing={playing} disabled={!d.clips.length} onToggle={() => c.setPlaying((x) => !x)} onSeek={seek} o={o} onZoom={setZoom} onGuides={() => prefer({ guides: !prefs.guides })} onVolume={setVolume} />
+              <Transport t={t} total={c.total + c.hold} playing={playing} disabled={!d.clips.length} onToggle={() => c.setPlaying((x) => !x)} onSeek={seek} o={o} onFull={() => setPreview(true)} onZoom={setZoom} onGuides={() => prefer({ guides: !prefs.guides })} onVolume={setVolume} />
             </section>
 
             <section aria-label="Özellikler" data-kurgu="ozellik" className={cn('min-h-0 shrink-0 flex-col border-l border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]', prefs.inspector ? 'lg:w-[280px] min-[1440px]:w-[300px]' : 'lg:w-12', sheet === 'inspect' ? 'flex' : 'hidden', preview ? '!hidden' : 'lg:flex', sheetCls)}>
@@ -488,15 +492,15 @@ export function KurguEditorV2(c: KurguCtl) {
             onPointerDown={resize}
             onKeyDown={nudge}
             onDoubleClick={() => (wide() ? prefer({ tl: 0 }) : setPhoneTl(0))}
-            className={cn('group flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center border-y border-[rgb(var(--color-border))] bg-[rgb(var(--bg-subtle))] lg:h-3', sheet && 'max-lg:hidden', preview && '!hidden')}
+            className={cn('max-lg:[@media(orientation:landscape)_and_(max-height:480px)]:hidden group flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center border-y border-[rgb(var(--color-border))] bg-[rgb(var(--bg-subtle))] lg:h-3', sheet && 'max-lg:hidden', preview && '!hidden')}
           >
             <span className="h-1 w-14 rounded-full bg-[rgb(var(--border-strong))] group-hover:bg-[rgb(var(--color-brand))]" />
           </div>
           <section
             aria-label="Zaman çizelgesi"
             data-kurgu="cizelge"
-            className={cn('flex shrink-0 flex-col max-lg:h-[clamp(168px,var(--mtl),max(168px,calc(100dvh-366px)))] lg:h-[clamp(168px,var(--tl),max(168px,calc(100dvh-302px)))]', sheet && 'max-lg:hidden', preview && '!hidden')}
-            style={{ '--mtl': phoneTl ? `${phoneTl}px` : 'min(236px, 38dvh)', '--tl': prefs.tl ? `${prefs.tl}px` : 'clamp(264px, 31dvh, 340px)' } as CSSProperties}
+            className={cn('flex shrink-0 flex-col max-lg:[@media(orientation:landscape)_and_(max-height:480px)]:!h-auto max-lg:[@media(orientation:landscape)_and_(max-height:480px)]:w-[54%] max-lg:[@media(max-height:640px)]:!h-[132px] max-lg:h-[clamp(168px,var(--mtl),max(168px,calc(100dvh-366px)))] lg:h-[clamp(168px,var(--tl),max(168px,calc(100dvh-302px)))]', sheet && 'max-lg:hidden', preview && '!hidden')}
+            style={{ '--mtl': phoneTl ? `${phoneTl}px` : 'clamp(186px, 33dvh, 286px)', '--tl': prefs.tl ? `${prefs.tl}px` : 'clamp(264px, 31dvh, 340px)' } as CSSProperties}
           >
             <Timeline
               lead={(

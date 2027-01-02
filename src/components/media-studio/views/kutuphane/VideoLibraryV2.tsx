@@ -16,6 +16,9 @@ import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Note, Pill, 
 import { Fact, ReasonButton } from '../../ui/Columns'
 import { KindThumb } from '../../ui/kind'
 import { Facts, PlaceRail, ViewSwitch, useStoredView, type Place } from './parts'
+import { mChip } from '@/components/admin/mobile/mobileUi'
+import { PhoneLibrary } from './PhoneLibrary'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { useKeptState } from '@/lib/admin/keptState'
 
 type Do = () => Promise<void>
@@ -69,6 +72,7 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
   const [sort, setSort] = useKeptState<'new' | 'old' | 'name' | 'size'>('video-kutuphane:sort', 'new')
   const [openId, setOpen] = useState<string | null>(null)
   const queue = c.tab === 'queue'
+  const phone = useIsMobileAdminViewport()
   const open = c.items.find((i) => i.id === openId) ?? null
   const platforms = useMemo(() => [...new Set(c.items.map((i) => i.platform))], [c.items])
   const list = useMemo(() => {
@@ -106,6 +110,8 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
     return () => m.removeEventListener('change', f)
   }, [])
 
+  // telefonda tek liste (görsel, video, ses); indirme kuyruğu ve ekleme penceresi ortaktır
+  if (phone && !queue) return <><PhoneLibrary c={c} /><AddDrawer c={c} /></>
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[232px_minmax(0,1fr)_280px] 2xl:grid-cols-[264px_minmax(0,1fr)_340px]">
       <StudioActions>
@@ -115,6 +121,11 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
       <div className="min-w-0 space-y-3">
         <PlaceRail label="Koleksiyonlar" title="Koleksiyonlar" places={places} value={queue ? 'queue' : place} onChange={(v) => (v === 'queue' ? c.setTab('queue') : (setPlace(v), c.setTab('library')))} />
         <Link href="/admin/video?sekme=projeler" prefetch={false} className="st-panel flex min-h-11 items-center gap-3 px-4 text-[14px] font-medium max-lg:hidden"><FolderOpen className="h-[18px] w-[18px]" aria-hidden="true" />Proje varlıkları</Link>
+        <div role="group" aria-label="Medya türü" className="flex gap-2 overflow-x-auto lg:hidden">
+          <span aria-current="true" className={mChip(true)}>Video</span>
+          <Link href="/admin/olustur/medya" className={mChip(false)}>Görsel yükle</Link>
+          <Link href="/admin/media-studio/reels/ayarlar" className={mChip(false)}>Ses, müzik</Link>
+        </div>
       </div>
 
       <section aria-label={queue ? 'İndirme kuyruğu' : 'Videolar'} className="min-w-0">

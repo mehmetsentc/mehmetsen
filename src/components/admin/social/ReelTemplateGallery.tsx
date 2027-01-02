@@ -11,13 +11,17 @@ import { HoverClip } from '@/components/admin/video/HoverClip'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, Sparkles, Volume2, X } from 'lucide-react'
+import { FavoriteButton } from '@/components/admin/mobile/FavoriteButton'
+import { useFavorites } from '@/components/admin/mobile/favorites'
+import { M_PRIMARY, M_SECONDARY, MInfo, MSteps } from '@/components/admin/mobile/mobileUi'
 import { cn } from '@/lib/utils'
 import { VOICE_TEXT_TITLE, voiceTextKind } from '@/lib/reels/voiceTextRules'
 import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
-import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, newsGalleryGroups, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
+import { GALLERY_FILTERS, GALLERY_ITEMS, PHONE_GALLERY_TABS, filterGallery, groupGallery, newsGalleryGroups, phoneGallery, type PhoneGalleryTab, templateClipUrl, templatePreviewUrl, videoTemplateProblem, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
 import { suggestTemplates, type TemplatePrefs } from '@/lib/reels/templatePrefs'
 import { reelsCall } from './reelsApi'
+import { newsFrame } from './newsReelFrame'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ComposerTargetPicker, EMPTY_TARGETS, type TargetOption, type TargetSelection } from './ComposerTargetPicker'
 import { TikTokPostDialog } from './TikTokPostDialog'
@@ -37,13 +41,23 @@ export type GalleryNews = {
   city?: string | null
 }
 
-export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onClose: () => void }) {
+export function ReelTemplateGallery({ news, initialFormat = 'reel', templateFirst = false, onClose }: {
+  news: GalleryNews
+  initialFormat?: 'reel' | 'video_story' | 'tiktok'
+  /** Telefon: önce şablon, sonra metin ve gerçek video, en son hesaplar. Masaüstünde hesaplar önce onaylanır. */
+  templateFirst?: boolean
+  onClose: () => void
+}) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<GalleryFilter>('tumu')
   const [picked, setPicked] = useState<GalleryItem | null>(null)
-  const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
+  // Telefon: karta dokunmak seçer, alttaki düğme ilerletir
+  const [marked, setMarked] = useState<GalleryItem | null>(null)
+  const [tab, setTab] = useState<PhoneGalleryTab>('onerilen')
+  const fav = useFavorites(initialFormat)
+  const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>(initialFormat)
   // REELS-AKIŞ (Ara 2026): 1) paylaşılacak hesaplar onaylanır  2) şablon  3) oluştur ve paylaş
-  const [accountsOk, setAccountsOk] = useState(false)
+  const [accountsOk, setAccountsOk] = useState(templateFirst)
   const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
   const [targetOptions, setTargetOptions] = useState<TargetOption[]>([])
   const targetTotal = Object.values(targets).reduce((n, a) => n + a.length, 0)
@@ -71,6 +85,8 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const reasonOf = useMemo(() => new Map<GalleryId, string>(suggestions.map((s) => [s.id, s.reasons.join(' · ')])), [suggestions])
   const isSuggested = (id: GalleryId) => reasonOf.has(id)
   const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggestedIds), [query, filter, suggestedIds])
+  const phoneItems = useMemo(() => (templateFirst ? phoneGallery(GALLERY_ITEMS.filter((it) => !videoTemplateProblem(fmt, it, videos)), tab, { query, suggested: suggestedIds, favorites: fav.favorites }) : []), [templateFirst, tab, query, suggestedIds, fav.favorites, fmt, videos])
+  const chosen = marked ?? (templateFirst ? phoneItems[0] ?? null : null)
   // bölümlü görünüm yalnız arama / filtre yokken; aksi halde düz sonuç ızgarası
   const grouped = !query.trim() && filter === 'tumu'
   // KALIP (10 Ara): haberin kategorisinin şablon bölümleri en üstte
@@ -111,8 +127,9 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   }, [targets, targetOptions])
 
   useEffect(() => {
-    if (accountsOk) searchRef.current?.focus()
-  }, [accountsOk])
+    // Telefonda klavye kendiliğinden açılıp şablonları örtmesin
+    if (accountsOk && !templateFirst) searchRef.current?.focus()
+  }, [accountsOk, templateFirst])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,33 +150,34 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
       <div className="flex h-full w-full max-w-7xl flex-col overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] shadow-2xl md:h-[92vh] md:rounded-2xl">
         {/* başlık */}
         <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3">
-          {picked || accountsOk ? (
-            <button type="button" onClick={() => (picked ? setPicked(null) : setAccountsOk(false))} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label={picked ? 'Şablonlara dön' : 'Hesaplara dön'}>
+          {picked || (accountsOk && !templateFirst) ? (
+            <button type="button" onClick={() => (picked ? setPicked(null) : setAccountsOk(false))} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))] max-lg:p-3" aria-label={picked ? 'Şablonlara dön' : 'Hesaplara dön'}>
               <ArrowLeft className="h-5 w-5" />
             </button>
           ) : null}
           <div className="min-w-0 flex-1">
-            <p className="text-base font-extrabold">
-              {!accountsOk ? '1 · Paylaşılacak hesapları onaylayın' : picked ? fmt === 'tiktok' || voiceTextKind(picked.id) === 'none' ? `3 · ${picked.label} — oluştur ve paylaş` : `3 · ${VOICE_TEXT_TITLE[voiceTextKind(picked.id)]} ve paylaşım — ${picked.label}` : '2 · Şablon seçin'}
+            <p className={templateFirst ? 'text-[19px] font-semibold leading-tight' : 'text-base font-extrabold'}>
+              {templateFirst ? (picked ? (fmt === 'reel' && voiceTextKind(picked.id) !== 'none' ? 'Reels seslendirme ve metin' : fmtLabel) : fmt === 'reel' ? 'Reels şablonları' : `${fmtLabel} şablonları`) : !accountsOk ? '1 · Paylaşılacak hesapları onaylayın' : picked ? fmt === 'tiktok' || voiceTextKind(picked.id) === 'none' ? `3 · ${picked.label} — oluştur ve paylaş` : `3 · ${VOICE_TEXT_TITLE[voiceTextKind(picked.id)]} ve paylaşım — ${picked.label}` : '2 · Şablon seçin'}
             </p>
-            <p className="truncate text-xs text-[rgb(var(--color-muted))]">{news.title}</p>
+            <p className={cn('truncate text-xs text-[rgb(var(--color-muted))]', templateFirst && 'hidden')}>{news.title}</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Kapat">
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))] max-lg:p-3" aria-label="Kapat">
             <X className="h-5 w-5" />
           </button>
         </div>
 
+        {templateFirst ? <div className="px-4 pt-3"><MSteps at={picked ? 3 : 2} label={picked ? `${fmtLabel} hazırlığı` : `${fmtLabel} şablonu`} /></div> : null}
         {!accountsOk ? (
           <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 md:flex-row md:items-start md:justify-center md:p-6">
             {/* sol: haberin önerilen şablonla önizlemesi — hesap seçilirken de haber gözden kaybolmaz */}
             <aside className="hidden w-[240px] shrink-0 space-y-2 md:block" aria-label="Haber önizlemesi">
               <PhonePreview item={startPreview} news={news} handle={previewHandle} place={fmt === 'tiktok' ? 'TikTok' : fmt === 'video_story' ? 'Hikâye' : 'Reels'} />
-              <p className="text-center text-[11px] text-[rgb(var(--color-muted))]">
+              <p className="text-center text-[11px] text-[rgb(var(--color-muted))] max-lg:text-[12px]">
                 {startPreview.id === 'auto' ? 'Şablon' : 'Önerilen şablon'}: <b className="text-[rgb(var(--color-text))]">{startPreview.label}</b>
                 <br />Şablonu sonraki adımda değiştirebilirsiniz.
               </p>
             </aside>
-            <div className="w-full max-w-2xl space-y-3 text-xs">
+            <div className="mobile-share-flow w-full max-w-2xl space-y-3 text-xs">
               <div className="flex gap-1">
                 {([['reel', 'Reels'], ['video_story', 'Video hikâye'], ['tiktok', 'TikTok']] as const).map(([f, l]) => (
                   <button
@@ -214,7 +232,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Şablon ara: son dakika, altyazılı, müzik, spiker, orijinal ses…"
-                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none max-lg:min-h-11 max-lg:text-[16px]"
                   aria-label="Şablon ara"
                 />
                 {query ? (
@@ -223,8 +241,10 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   </button>
                 ) : null}
               </label>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Şablon filtresi">
-                {GALLERY_FILTERS.map((f) => (
+              <div className={cn('flex gap-1.5', templateFirst ? 'overflow-x-auto' : 'flex-wrap')} role="radiogroup" aria-label="Şablon filtresi">
+                {templateFirst ? PHONE_GALLERY_TABS.map((f) => (
+                  <button key={f.id} type="button" role="radio" aria-checked={tab === f.id && !query.trim()} onClick={() => { setTab(f.id); setQuery(''); setMarked(null) }} className={cn('min-h-11 shrink-0 whitespace-nowrap rounded-xl px-4 text-[14px]', tab === f.id && !query.trim() ? 'bg-[rgb(var(--color-brand))] font-semibold text-white' : 'bg-[rgb(var(--color-surface))]')}>{f.label}</button>
+                )) : GALLERY_FILTERS.map((f) => (
                   <button
                     key={f.id}
                     type="button"
@@ -232,24 +252,41 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                     aria-checked={filter === f.id}
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-bold',
-                      filter === f.id ? 'border-red-600 bg-red-600 text-white' : 'border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))]'
+                      'rounded-full border px-3 py-1 text-xs font-bold max-lg:min-h-11 max-lg:shrink-0 max-lg:whitespace-nowrap max-lg:rounded-xl max-lg:px-4 max-lg:text-[14px] max-lg:font-medium',
+                      filter === f.id ? 'border-red-600 bg-red-600 text-white max-lg:border-transparent max-lg:bg-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))]'
                     )}
                   >
                     {f.label}
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-[rgb(var(--color-muted))]">
+              {templateFirst ? <p className="text-[13px] text-[rgb(var(--color-muted))]">{fmt === 'video_story' ? 'Video hikâye: dikey 1080×1920, en çok 90 saniye, yalnız hikâye hesapları.' : 'Reels: dikey 1080×1920.'} Bu habere uymayan {GALLERY_ITEMS.filter((it) => videoTemplateProblem(fmt, it, videos)).length} şablon gösterilmiyor.</p> : null}
+              <p className={cn('text-[11px] text-[rgb(var(--color-muted))]', templateFirst && 'hidden')}>
                 Küçük resimler temsilidir: haberin fotoğrafı ve başlığıyla şablonun düzenini gösterir. Bu haberde {videos} video, {photos} fotoğraf var.
               </p>
             </div>
 
             {/* ızgara */}
             <div ref={gridRef} className="flex-1 overflow-y-auto p-4">
-              {grouped ? (
-                <div className="flex items-start gap-4">
-                  <nav aria-label="Şablon kategorileri" className="sticky top-0 w-40 shrink-0 space-y-0.5 md:w-56">
+              {templateFirst ? (
+                <div className="space-y-4">
+                  {phoneItems.length ? (
+                    <div role="radiogroup" aria-label="Şablonlar" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {phoneItems.map((it) => (
+                        <div key={it.id} className="relative min-w-0">
+                          <TemplateCard item={it} news={news} phone checked={chosen?.id === it.id} suggested={isSuggested(it.id)} noVideo={videos === 0} onPick={() => setMarked(it)} />
+                          <FavoriteButton on={fav.favorites.includes(it.id)} name={it.label} onToggle={() => fav.toggle(it.id)} className="absolute right-0 top-0" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="py-10 text-center text-[14px] text-[rgb(var(--color-muted))]">{query.trim() ? `«${query}» için şablon bulunamadı.` : 'Henüz favorin yok. Şablonun yıldızına dokununca burada, bu telefonda saklanır.'}</p>
+                  )}
+                  <MInfo title="Anlatım ve kurgu">Sonraki adımda metni ve sesi seçer, gerçek videoyu izlersin. «Örnek» yazan küçük resim başka bir haberdendir; diğerleri bu haberin görseli ve başlığıdır.</MInfo>
+                </div>
+              ) : grouped ? (
+                <div className="flex flex-col gap-4 md:flex-row md:items-start">
+                  <nav aria-label="Şablon kategorileri" className="sticky -top-4 z-10 -mx-4 flex gap-1 overflow-x-auto bg-[rgb(var(--color-bg))] px-4 py-2 [&>button]:min-h-11 [&>button]:w-auto [&>button]:shrink-0 md:top-0 md:mx-0 md:block md:w-56 md:shrink-0 md:space-y-0.5 md:overflow-visible md:bg-transparent md:p-0 md:[&>button]:min-h-0 md:[&>button]:w-full">
                     <CategoryButton label="Bu haber için" count={topPicks.length} open={openSet.has('bu-haber')} onClick={() => toggleGroup('bu-haber')} />
                     {[...sections.filter((x) => catSet.has(x.group.id)), ...sections.filter((x) => !catSet.has(x.group.id))].map(({ group, items: gi }) => (
                       <CategoryButton
@@ -305,30 +342,37 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                 </div>
               )}
             </div>
+            {templateFirst ? (
+              <div className="border-t border-[rgb(var(--color-border))] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <button type="button" disabled={!chosen} onClick={() => { if (chosen) { fav.markUsed(chosen.id); setPicked(chosen) } }} className={cn(M_PRIMARY, 'w-full')}>{fmt === 'video_story' ? 'Video hikâye şablonunu kullan' : 'Seçili Reels şablonuyla devam'}</button>
+              </div>
+            ) : null}
           </>
         ) : (
           <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 md:flex-row md:p-6">
             {/* sol: Reels önizlemesi (telefon) */}
-            <div className="mx-auto w-[260px] shrink-0 space-y-3 md:mx-0">
-              <PhonePreview item={picked} news={news} handle={previewHandle} place={fmt === 'tiktok' ? 'TikTok' : fmt === 'video_story' ? 'Hikâye' : 'Reels'} />
-              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold">
-                <button type="button" onClick={() => setPicked(null)} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 hover:bg-[rgb(var(--color-surface))]">
-                  Şablonu değiştir
-                </button>
-                <Link
-                  href={`/admin/media-studio/reels?newsId=${encodeURIComponent(news.id)}${picked.id !== 'kart' ? `&template=${picked.id}` : ''}`}
-                  className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]"
-                >
-                  Stüdyoda düzenle
-                </Link>
-                <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className="col-span-2 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]">
-                  Sesi değiştir — Seslendirme stüdyosu
-                </Link>
+            {templateFirst ? null : (
+              <div className="mx-auto w-[260px] shrink-0 space-y-3 md:mx-0">
+                <PhonePreview item={picked} news={news} handle={previewHandle} place={fmt === 'tiktok' ? 'TikTok' : fmt === 'video_story' ? 'Hikâye' : 'Reels'} />
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold">
+                  <button type="button" onClick={() => setPicked(null)} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 hover:bg-[rgb(var(--color-surface))]">
+                    Şablonu değiştir
+                  </button>
+                  <Link
+                    href={`/admin/media-studio/reels?newsId=${encodeURIComponent(news.id)}${picked.id !== 'kart' ? `&template=${picked.id}` : ''}`}
+                    className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]"
+                  >
+                    Stüdyoda düzenle
+                  </Link>
+                  <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className="col-span-2 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]">
+                    Sesi değiştir — Seslendirme stüdyosu
+                  </Link>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* sağ: şablon özeti + paylaşım */}
-            <div className="min-w-0 flex-1 space-y-4">
+            <div className="mobile-share-flow min-w-0 flex-1 space-y-4">
               <section className="rounded-xl border border-[rgb(var(--color-border))] p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-extrabold">{picked.label}</p>
@@ -343,6 +387,12 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                     Bu şablon haberin videosunu ister; bu haberde video yok, sunucu uygun yedek şablona geçer.
                   </p>
                 ) : null}
+                {templateFirst ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-[14px]">
+                    <button type="button" onClick={() => setPicked(null)} className={M_SECONDARY}>Şablonu değiştir</button>
+                    <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className={M_SECONDARY}>Sesi değiştir</Link>
+                  </div>
+                ) : null}
               </section>
               {fmt === 'tiktok' ? (
                 <div className="space-y-1">
@@ -350,7 +400,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   <TikTokPostDialog key={news.id} newsId={news.id} onClose={onClose} />
                 </div>
               ) : (
-                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle initialTargets={targets} targetsLocked closeOnSend />
+                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle {...(templateFirst ? { requireConfirm: true, previewFirst: true } : { initialTargets: targets, targetsLocked: true, closeOnSend: true })} />
               )}
             </div>
           </div>
@@ -379,7 +429,7 @@ function CategoryButton({ label, count, open, onClick }: { label: string; count:
 
 function SectionHead({ title, hint, count }: { title: string; hint?: string; count?: number }) {
   return (
-    <div className="mb-3 flex items-baseline gap-2 border-b border-[rgb(var(--color-border))] pb-1.5">
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-2 border-b border-[rgb(var(--color-border))] pb-1.5">
       <h3 className="text-sm font-extrabold">{title}</h3>
       {count ? <span className="text-[11px] font-semibold text-[rgb(var(--color-muted))]">{count}</span> : null}
       {hint ? <span className="truncate text-[11px] text-[rgb(var(--color-muted))]">· {hint}</span> : null}
@@ -428,17 +478,17 @@ function PhonePreview({ item, news, handle, place }: { item: GalleryItem; news: 
   )
 }
 
-function TemplateCard({ item, news, suggested, reason, noVideo, onPick }: { item: GalleryItem; news: GalleryNews; suggested: boolean; reason?: string; noVideo: boolean; onPick: () => void }) {
+function TemplateCard({ item, news, suggested, reason, noVideo, phone = false, checked = false, onPick }: { item: GalleryItem; news: GalleryNews; /** Telefon: kart yalnız seçer */ phone?: boolean; checked?: boolean; suggested: boolean; reason?: string; noVideo: boolean; onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="group text-left" title={reason ? `${item.description}\n\nNeden önerildi: ${reason}` : item.description}>
+    <button type="button" {...(phone ? { role: 'radio', 'aria-checked': checked } : {})} onClick={onPick} className={cn('group text-left', phone && 'block w-full rounded-xl border-2 p-1', phone && (checked ? 'border-[rgb(var(--color-brand))]' : 'border-transparent'))} title={reason ? `${item.description}\n\nNeden önerildi: ${reason}` : item.description}>
       <div className="relative">
-        <Thumb item={item} news={news} />
-        {suggested ? <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">Önerilen</span> : null}
-        {item.needsVideo && noVideo ? <span className="absolute right-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">Video ister</span> : null}
-        <span className="absolute inset-x-2 bottom-2 hidden rounded-lg bg-white/95 py-1.5 text-center text-xs font-extrabold text-[#0f172a] shadow group-hover:block">Bu şablonu kullan</span>
+        {phone ? <NewsThumb item={item} news={news} /> : <Thumb item={item} news={news} />}
+        {suggested ? <span className={cn('absolute left-2 top-2 rounded-full px-2 py-0.5 text-white shadow', phone ? 'bg-[#B91D39] text-[12px] font-semibold' : 'bg-red-600 text-[10px] font-extrabold')}>Önerilen</span> : null}
+        {item.needsVideo && noVideo ? <span className={cn('absolute rounded-full px-2 py-0.5 shadow', phone ? 'bottom-2 left-2 bg-black/75 text-[12px] font-semibold text-[#EDB64F]' : 'right-2 top-2 bg-amber-500 text-[10px] font-bold text-white')}>Video ister</span> : null}
+        {phone ? null : <span className="absolute inset-x-2 bottom-2 hidden rounded-lg bg-white/95 py-1.5 text-center text-xs font-extrabold text-[#0f172a] shadow group-hover:block">Bu şablonu kullan</span>}
       </div>
       <p className="mt-1.5 truncate text-sm font-bold">{item.label}</p>
-      <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-semibold text-[rgb(var(--color-muted))]">
+      <div className={cn('mt-0.5 flex flex-wrap gap-1 text-[rgb(var(--color-muted))]', phone ? 'text-[12px]' : 'text-[10px] font-semibold')}>
         {item.voice ? (
           <span className="inline-flex items-center gap-0.5"><Mic className="h-3 w-3" /> Seslendirme</span>
         ) : !item.original ? (
@@ -448,6 +498,37 @@ function TemplateCard({ item, news, suggested, reason, noVideo, onPick }: { item
       </div>
       {reason ? <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-red-600 dark:text-red-400">{reason}</p> : null}
     </button>
+  )
+}
+
+/** Telefon: kategori tasarımı bu haberin görseli ve başlığıyla çizilir; çizilemeyende örnek kare «Örnek» diye gösterilir. */
+function NewsThumb({ item, news }: { item: GalleryItem; news: GalleryNews }) {
+  const box = useRef<HTMLDivElement>(null)
+  const design = item.id.startsWith('d_')
+  const [img, setImg] = useState<string | null | undefined>(design ? undefined : null)
+  useEffect(() => {
+    const el = box.current
+    if (!design || !el) return
+    let alive = true
+    const io = new IntersectionObserver((e) => {
+      if (!e.some((x) => x.isIntersecting)) return
+      io.disconnect()
+      void newsFrame(news.id, item.id).then((v) => alive && setImg(v))
+    }, { rootMargin: '120px' })
+    io.observe(el)
+    return () => {
+      alive = false
+      io.disconnect()
+    }
+  }, [design, item.id, news.id])
+  return (
+    <div ref={box} className="relative">
+      {img ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={img} alt={`${item.label}: bu haberle önizleme`} className="aspect-[9/16] w-full rounded-xl object-cover" />
+      ) : img === undefined ? <div className="aspect-[9/16] w-full animate-pulse rounded-xl bg-[rgb(var(--color-surface))] motion-reduce:animate-none" role="status" aria-label="Önizleme çiziliyor" /> : <Thumb item={item} news={news} />}
+      {img === null && isReelTemplateId(item.id) ? <span className="absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[12px] font-semibold text-white">Örnek</span> : null}
+    </div>
   )
 }
 
@@ -471,7 +552,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
         <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
       ) : null}
       {item.look !== 'clean' && item.look !== 'kart' && item.look !== 'auto' ? <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/70" /> : null}
-      <span className={cn('absolute right-2 top-2 rounded bg-white/90 px-1 font-black text-red-600', big ? 'text-[10px]' : 'text-[8px]', item.look === 'clean' && 'bg-white/30 text-white/70')}>NaHaber</span>
+      <span aria-hidden className={cn('absolute right-2 top-2 rounded bg-white/90 px-1 font-black text-red-600 max-lg:text-[12px]', big ? 'text-[10px]' : 'text-[8px]', item.look === 'clean' && 'bg-white/30 text-white/70')}>NaHaber</span>
 
       {item.look === 'auto' ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0f172a] via-violet-900 to-red-700 p-3 text-center text-white">

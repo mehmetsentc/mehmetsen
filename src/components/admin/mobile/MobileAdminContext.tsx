@@ -5,9 +5,6 @@ import { usePathname } from 'next/navigation'
 import { shouldHideChrome } from '@/lib/mobileAdminRules'
 
 interface MobileAdminContextValue {
-  createOpen: boolean
-  openCreate: () => void
-  closeCreate: () => void
   searchOpen: boolean
   openSearch: () => void
   closeSearch: () => void
@@ -17,6 +14,9 @@ interface MobileAdminContextValue {
   hideChrome: boolean
   pendingBadge: number
   setPendingBadge: (n: number) => void
+  /** Ham haber sayısı; okunmadıysa null (uydurma sıfır gösterilmez). */
+  rawCount: number | null
+  setRawCount: (n: number | null) => void
 }
 
 const MobileAdminContext = createContext<MobileAdminContextValue | null>(null)
@@ -46,15 +46,13 @@ function usePendingBadge(setPendingBadge: (n: number) => void) {
 
 export function MobileAdminProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const [createOpen, setCreateOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [pendingBadge, setPendingBadge] = useState(0)
+  const [rawCount, setRawCount] = useState<number | null>(null)
 
   usePendingBadge(setPendingBadge)
 
-  const openCreate = useCallback(() => setCreateOpen(true), [])
-  const closeCreate = useCallback(() => setCreateOpen(false), [])
   const openSearch = useCallback(() => setSearchOpen(true), [])
   const closeSearch = useCallback(() => setSearchOpen(false), [])
   const openNotif = useCallback(() => setNotifOpen(true), [])
@@ -62,9 +60,6 @@ export function MobileAdminProvider({ children }: { children: React.ReactNode })
 
   const value = useMemo(
     () => ({
-      createOpen,
-      openCreate,
-      closeCreate,
       searchOpen,
       openSearch,
       closeSearch,
@@ -74,11 +69,10 @@ export function MobileAdminProvider({ children }: { children: React.ReactNode })
       hideChrome: shouldHideChrome(pathname),
       pendingBadge,
       setPendingBadge,
+      rawCount,
+      setRawCount,
     }),
     [
-      createOpen,
-      openCreate,
-      closeCreate,
       searchOpen,
       openSearch,
       closeSearch,
@@ -87,6 +81,7 @@ export function MobileAdminProvider({ children }: { children: React.ReactNode })
       closeNotif,
       pathname,
       pendingBadge,
+      rawCount,
     ]
   )
 

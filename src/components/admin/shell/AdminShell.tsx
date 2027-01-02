@@ -26,8 +26,8 @@ import { NotificationDropdown, useHeaderNotifications } from '@/components/admin
 import { MobileAdminBottomNav } from '@/components/admin/mobile/MobileAdminBottomNav'
 import { useMobileAdmin } from '@/components/admin/mobile/MobileAdminContext'
 import { MobileAdminHeader } from '@/components/admin/mobile/MobileAdminHeader'
-import { MobileCreateSheet } from '@/components/admin/mobile/MobileCreateSheet'
 import { MobileNotificationsSheet } from '@/components/admin/mobile/MobileNotificationsSheet'
+import { MobileSectionPicker } from '@/components/admin/mobile/MobileSectionPicker'
 import { MobileSearchSheet } from '@/components/admin/mobile/MobileSearchSheet'
 import { ConfirmHost } from '@/components/admin/ui/confirm'
 import { RailTooltips } from '@/components/media-studio/shell/RailTooltips'
@@ -50,6 +50,8 @@ import {
 import type { WorkspaceId } from '@/lib/admin/workspaces'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
 import { auth } from '@/lib/firebase/auth'
+import { isMobileRoot, isMobileTask } from '@/lib/mobileAdminRules'
+import { mobileTitle } from '@/components/admin/mobile/mobileTitles'
 import { getSiteUrl } from '@/lib/seo'
 import { cn } from '@/lib/utils'
 import { visibleCreateGroups } from '@/media-studio/studioNav'
@@ -475,18 +477,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Topbar area={area} areaHref={areaHref} page={page} action={action} onSearch={openCmd} brand={brand} tabs={brand ? <WorkspaceTabs {...tabProps} inline /> : null} />
-          <MobileAdminHeader area={pathname === '/admin/menu' ? null : area} page={pathname === '/admin/menu' ? 'Menü' : page} />
+          <MobileAdminHeader page={page} search={search} />
           <StudioHandoffBar />
           <ConfirmHost />
-          {hideChrome || pathname === '/admin/menu' ? null : <WorkspaceTabs {...tabProps} className={brand ? 'lg:hidden' : undefined} />}
+          {/* Telefonda ikinci sekme şeridi yoktur: kök ekranlar kendi sekmesini, alt ekranlar tek bölüm seçiciyi gösterir. */}
+          {brand || hideChrome ? null : <WorkspaceTabs {...tabProps} className="max-lg:hidden" />}
+          {hideChrome || isMobileRoot(pathname) || wsId === 'haber' || mobileTitle(pathname, '') ? null : <MobileSectionPicker label={area ?? 'Bölümler'} tabs={tabs} active={tab} />}
           {/* relative: gizli (sr-only) etiketler kaydırılan alana bağlı kalır, sayfanın altını uzatmaz */}
           <main className={cn('st-scroll relative min-h-0 min-w-0 flex-1 overflow-x-hidden', socialWork ? 'flex flex-col overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]', studioWork && 'flex flex-col')}>
             {children}
-            {hideChrome ? null : <div className="h-[calc(3.75rem+env(safe-area-inset-bottom,0px))] shrink-0 lg:hidden" aria-hidden="true" />}
+            {hideChrome || isMobileTask(pathname) ? null : <div className="h-[calc(4.5rem+env(safe-area-inset-bottom,0px))] shrink-0 lg:hidden" aria-hidden="true" />}
           </main>
         </div>
         <MobileAdminBottomNav />
-        <MobileCreateSheet />
         <MobileSearchSheet />
         <MobileNotificationsSheet />
         {studio.enabled ? <StudioCreateMenu /> : null}

@@ -1,3 +1,4 @@
+import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, nextRev, serverRev, splitGuard } from '@/lib/drafts/editRev'
 import 'server-only'
 
 /**
@@ -83,22 +84,35 @@ export async function listStories(limit = 30): Promise<StoryProject[]> {
   return snap.docs.map((d) => withDefaults(d.data() as StoryProject))
 }
 
-/** Save meta and / or the scene list (client edits). */
+/** Save meta and / or the scene list (client edits). Başka pencerenin kaydı ezilmez (editRev). */
 export async function updateStory(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<StoryProject>> {
-  const p = await getStory(id)
-  if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
-  const m = parseMeta(raw, p)
-  if (!m.ok) return fail(400, 'invalid', m.message, m.field)
-  let scenes = p.scenes
-  if (raw.scenes !== undefined) {
-    const s = parseScenes(raw.scenes, p.assets, p.scenes)
-    if (!s.ok) return fail(400, 'invalid_scenes', s.message, s.field)
-    scenes = safeStoryScenes(s.value, p.gravity ?? null)
-  }
-  const next: StoryProject = { ...p, ...safeMetaText(m.value), scenes, updatedAt: now }
-  await col().doc(id).set(next)
-  await audit(uid, 'update', next)
-  return { ok: true, value: next }
+  if (!isStoryId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
+  const { guard, fields } = splitGuard(raw)
+  const ref = col().doc(id)
+  let wrote = false
+  const r = await getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<StoryProject>> => {
+    wrote = false
+    const snap = await tx.get(ref)
+    if (!snap.exists) return fail(404, 'not_found', 'Proje bulunamadı')
+    const p = withDefaults(snap.data() as StoryProject)
+    const g = checkGuard(p.edit, guard)
+    if (g === 'conflict') return fail(409, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE)
+    if (g === 'stale') return { ok: true, value: p }
+    const m = parseMeta(fields, p)
+    if (!m.ok) return fail(400, 'invalid', m.message, m.field)
+    let scenes = p.scenes
+    if (fields.scenes !== undefined) {
+      const s = parseScenes(fields.scenes, p.assets, p.scenes)
+      if (!s.ok) return fail(400, 'invalid_scenes', s.message, s.field)
+      scenes = safeStoryScenes(s.value, p.gravity ?? null)
+    }
+    const next: StoryProject = { ...p, ...safeMetaText(m.value), scenes, edit: nextRev(p.edit, guard), updatedAt: now }
+    tx.set(ref, next)
+    wrote = true
+    return { ok: true, value: next }
+  })
+  if (r.ok && wrote) await audit(uid, 'update', r.value)
+  return r
 }
 
 export async function deleteStory(uid: string, id: string): Promise<boolean> {
@@ -156,7 +170,7 @@ export async function removeAsset(uid: string, id: string, assetId: unknown, now
           ? { ...sc, keepAudio: false, visual: { kind: 'ai', prompt: sc.text, imagePath: null, imageUrl: null, imageKey: null, error: null } }
           : { ...sc, keepAudio: false, visual: { kind: 'card' }, need: sc.need || 'Bu cümleyi anlatan bir fotoğraf ya da kısa video ekleyin' },
     )
-    const next = { ...cur, assets: cur.assets.filter((a) => a.id !== assetId), scenes, updatedAt: now }
+    const next = { ...cur, assets: cur.assets.filter((a) => a.id !== assetId), scenes, edit: serverRev(cur.edit, null), updatedAt: now }
     tx.set(ref, next)
     return next
   })
@@ -190,6 +204,7 @@ export async function setPlan(uid: string, id: string, plan: { title: string | n
       caption: safeStoryText(cur.caption || plan.caption || ''),
       title: safeStoryText(cur.title || plan.title || cur.title),
       plannedAt: now,
+      edit: serverRev(cur.edit, null),
       updatedAt: now,
     }
     tx.set(ref, next)

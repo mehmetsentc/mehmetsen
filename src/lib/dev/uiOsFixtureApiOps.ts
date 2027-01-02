@@ -162,12 +162,12 @@ function libraryItem(i: number, p: Partial<LibraryRowJson> & Pick<LibraryRowJson
 }
 
 const LIBRARY_ITEMS: LibraryRowJson[] = [
-  libraryItem(1, { title: 'Sahil yolu trafik görüntüsü', status: 'PLAYBACK_READY', tags: ['trafik', 'yerel'] }),
-  libraryItem(2, { title: LONG_TITLE, status: 'READY', width: 1920, height: 1080, aspectRatio: '16:9' }),
-  libraryItem(3, { title: 'Pazar yeri röportajı', status: 'PROCESSING' }),
+  libraryItem(1, { thumbnailUrl: '/reels/kartlar/turizm.jpg', title: 'Sahil yolu trafik görüntüsü', status: 'PLAYBACK_READY', tags: ['trafik', 'yerel'] }),
+  libraryItem(2, { thumbnailUrl: '/reels/kartlar/yerel.jpg', title: LONG_TITLE, status: 'READY', width: 1920, height: 1080, aspectRatio: '16:9' }),
+  libraryItem(3, { thumbnailUrl: '/reels/kartlar/tarim.jpg', title: 'Pazar yeri röportajı', status: 'PROCESSING' }),
   libraryItem(4, { title: 'İçe aktarma başarısız örnek', status: 'FAILED', importErrorCode: 'FETCH_FAILED', importErrorMessage: 'Kaynak dosya alınamadı (fikstür örneği)', durationMs: null, fileSizeBytes: null }),
-  libraryItem(5, { title: 'Hakları belirsiz kaynak videosu', status: 'INSPECTED', rightsStatus: 'UNKNOWN', importedAt: null }),
-  libraryItem(6, { title: 'Festival hazırlıkları', status: 'PLAYBACK_READY', rightsStatus: 'LICENSED', publishedNewsId: 'fx-news-006' }),
+  libraryItem(5, { thumbnailUrl: '/reels/kartlar/asayis.jpg', title: 'Hakları belirsiz kaynak videosu', status: 'INSPECTED', rightsStatus: 'UNKNOWN', importedAt: null }),
+  libraryItem(6, { thumbnailUrl: '/reels/kartlar/etkinlik.jpg', title: 'Festival hazırlıkları', status: 'PLAYBACK_READY', rightsStatus: 'LICENSED', publishedNewsId: 'fx-news-006' }),
   libraryItem(7, { title: 'İşleme hatası örneği', status: 'PROCESSING_FAILED', processErrorCode: 'TRANSCODE', processErrorMessage: 'Dönüştürme tamamlanamadı (fikstür)' }),
   libraryItem(8, { title: 'Kuyrukta bekleyen içe aktarma', status: 'PENDING_IMPORT', importedAt: null }),
 ]
@@ -1274,6 +1274,10 @@ export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
   ...blockWrites('/api/admin/site-settings', 'Ayar kaydetme'),
   ...blockWrites('/api/admin/migrate/fix-timestamps', 'Veri taşıma'),
   ...blockWrites('/api/admin/migrate/backfill-published-at', 'Veri taşıma'),
+
+  { method: 'GET', path: '/api/admin/ai-policy', note: 'Otomasyon durumu (salt okunur)', respond: () => ({ json: { crawlerAiDispatchEnabled: false, legacyDirectAiEnabled: false } }) },
+  // Ziyaret toplama kapalıyken gerçek uç da sıfır döner; ekran bunu «—» gösterir
+  { method: 'GET', path: '/api/admin/analytics', note: 'Analiz → telefon ve /admin/analytics', respond: () => ({ json: { totalViews: 0, uniqueVisitors: 0, sessions: 0, totalUsers: 12, totalPosts: 48, topPosts: [], period: '7d', dates: [], bounceRate: 0, averageDurationMs: 0, averageScrollDepth: 0, days: [], topPages: [], referrers: [], sources: [], countries: [], languages: [], browsers: [], timezones: [], devices: { mobile: 0, tablet: 0, desktop: 0 }, os: {}, recentVisits: [], vitals: [], meta: { hasDailyDocs: false, deviceRecords: 0 } } }) },
 
   // Sistem durumu ve eski SMM kuyruğu
   {

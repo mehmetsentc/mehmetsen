@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RotateCcw, Sparkles } from 'lucide-react'
-import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
+import { VOICE_OPTIONS_DEFAULT, VOICE_STYLES, VOICE_STYLE_IDS, type VoiceActionId, type VoiceEditorOptions, type VoiceStyleId } from '@/lib/reels/voiceEditor/options'
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { VoiceEditorPanel } from './VoiceEditorPanel'
 import { useFactGate } from './VoiceDirectorSection'
@@ -105,7 +105,7 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
   }
 }
 
-export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: string }) {
+export function VoiceTextBox({ vt, lang = 'tr', styleFirst = false }: { vt: VoiceTextCtl; lang?: string; /** Telefon: anlatım tarzı metnin üstünde, açık durur */ styleFirst?: boolean }) {
   if (!vt.needed) return null
   const title = VOICE_TEXT_TITLE[vt.kind]
   const hint =
@@ -130,6 +130,13 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
           ) : null}
         </div>
       </div>
+      {styleFirst && vt.kind !== 'intro' ? (
+        <label className="block">Anlatım tarzı
+          <select value={vt.options.style} disabled={vt.loading} onChange={(e) => vt.setOptions({ ...vt.options, style: e.target.value as VoiceStyleId })} className="mt-1 h-12 w-full rounded-[10px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 text-[16px]">
+            {VOICE_STYLE_IDS.map((id) => <option key={id} value={id}>{VOICE_STYLES[id].label}</option>)}
+          </select>
+        </label>
+      ) : null}
       {vt.loading ? (
         <p role="status" className="flex min-h-[9rem] items-center justify-center gap-2 rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Metin hazırlanıyor
@@ -144,6 +151,8 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
           className="block w-full resize-y rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2.5 text-sm leading-relaxed outline-none focus:border-[rgb(var(--color-brand))]"
         />
       )}
+      {/* Telefonda neden, kutunun hemen altında görünür */}
+      {vt.error && styleFirst ? <p role="alert" className="!text-[14px] font-semibold text-red-700 dark:text-red-300">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
       <div className="flex justify-between gap-3 text-[11px] text-[rgb(var(--color-muted))]">
         <span>{hint}</span>
         {!vt.loading ? (
@@ -156,7 +165,7 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
       {vt.kind !== 'intro' ? (
         <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} sourceFailed={vt.sourceFailed} voice={vt.voice} spoken={vt.kind === 'spoken'} gate={vt.gate} />
       ) : null}
-      {vt.error ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
+      {vt.error && !styleFirst ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
       {!vt.loading && vt.problem && vt.problem !== vt.gate.blocked && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}
       {!vt.loading && vt.source === 'rules' && vt.kind !== 'intro' ? <p className="font-semibold text-amber-700 dark:text-amber-300">Yapay zekâ metni kullanılamadı; metin haberden derlendi. Okuyup denetleyin.</p> : null}
       {softened ? <p className="text-amber-700 dark:text-amber-300">Metinde sosyal medyada kısıtlanabilecek bir ölüm ya da şiddet ifadesi var. Onaylarsanız olduğu gibi kullanılır.</p> : null}

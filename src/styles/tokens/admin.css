@@ -178,6 +178,88 @@ html[data-theme='oled'] .admin-shell {
   --header-navy-bg:  26  26  26;
 }
 
+/*
+ * MOBİL YÖNETİM (Ocak 2027) — yalnız < 1024px. Koyu tema telefon paletini alır; açık tema ve masaüstü değişmez.
+ */
+@media (max-width: 1023px) {
+  .admin-shell { --m-nav-active: 185 29 57; }
+  .dark body:has(.admin-shell),
+  .dark .admin-shell {
+    --bg-base:         16  21  28;
+    --bg-subtle:       21  28  37;
+    --bg-muted:        33  44  56;
+    --bg-card:         26  34  45;
+    --bg-elevated:     33  44  56;
+    --border-subtle:   42  55  69;
+    --border-default:  52  68  84;
+    --text-primary:   244 246 248;
+    --text-body:      226 232 238;
+    --text-secondary: 170 183 199;
+    --text-tertiary:  170 183 199;
+    --text-muted:     170 183 199;
+    --text-link:      101 169 232;
+    --brand-500:      185  29  57;
+    --nav-active:     185  29  57;
+    --nav-hover:       33  44  56;
+    --nav-bar-bg:      26  34  45;
+    --st-focus:       101 169 232;
+    --m-nav-active:   224  54  84;
+  }
+  /* iOS 16px altındaki alana dokununca sayfayı yakınlaştırır. */
+  .admin-shell input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  .admin-shell select,
+  .admin-shell textarea {
+    font-size: 16px;
+  }
+  /* Kutular tarayıcının gri kutusu değil, tema renginde; işaret beyaz. */
+  .admin-shell input[type='checkbox']:not([role='switch']),
+  [data-drawer-panel] input[type='checkbox'] {
+    appearance: none;
+    position: relative;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border: 1.5px solid rgb(var(--color-muted));
+    border-radius: 6px;
+    background: rgb(var(--color-bg)) center / 16px no-repeat;
+  }
+  .admin-shell input[type='checkbox']:not([role='switch'])::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+  .admin-shell input[type='checkbox']:not([role='switch']):checked {
+    border-color: rgb(var(--color-brand));
+    background-color: rgb(var(--color-brand));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E");
+  }
+  .admin-shell input[type='checkbox']:disabled { opacity: 0.45; }
+  /* Kart köşesi 12; en küçük yazı 12; büyük harfli tablo başlığı yok. */
+  .admin-shell main :is(.rounded-2xl, .rounded-3xl) { border-radius: 12px; }
+  .admin-shell main :is([class~='text-[9px]'], [class~='text-[10px]'], [class~='text-[11px]'], [class~='text-[11.5px]']) { font-size: 12px; }
+  .admin-shell main :is(p, h2, h3, h4, dt, th).uppercase { text-transform: none; letter-spacing: normal; }
+  .admin-shell main :is(button, summary, select):not([role='switch'], [role='checkbox'], [role='slider'], [data-small], [class*='min-h-11'], [class*='min-h-12'], [class*='min-h-14'], [class*='min-h-16'], [class*='min-h-[']) { min-height: 44px; }
+  .admin-shell main :is(button, a).min-h-11 { min-width: 44px; }
+  .admin-shell main :is([role='radiogroup'], [role='group']) > button { min-width: 44px; }
+  .admin-shell [data-sosyal] :is(input[type='search'], input[type='text'], [role='tab'], nav a, button) { min-height: 44px; }
+  .admin-shell [data-sosyal] button[aria-label] { min-width: 44px; }
+  .admin-shell [data-sosyal] :is(.text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: 12px; }
+  /* Telefonda ortak ekranların düğmeleri: en az 44 px dokunma alanı; görünüm aynı kalır */
+  .mobile-touch button:not([role='switch']):not([role='checkbox']),
+  .mobile-touch summary { min-height: 44px !important; }
+  .mobile-touch button:not([role='switch']):not([role='checkbox']) { min-width: 44px; }
+  .mobile-touch a[class*='flex'] { min-height: 44px !important; }
+  .mobile-share-flow > div { font-size: 14px; }
+  .mobile-share-flow button:not([class*='min-h-11'], [class*='min-h-12'], [class*='min-h-14'], [class*='min-h-16'], [class*='min-h-[']) { min-height: 44px; }
+  .mobile-share-flow button { font-size: 14px; }
+  .mobile-share-flow label { min-height: 44px; font-size: 14px; align-items: center; }
+  .mobile-share-flow p,
+  .mobile-share-flow label span { font-size: 13px; line-height: 1.45; }
+  .mobile-share-flow input[type='checkbox'] { width: 22px; height: 22px; flex-shrink: 0; accent-color: rgb(var(--color-brand)); }
+  .mobile-share-flow .max-h-80,
+  .mobile-share-flow [class*='max-h-[55vh]'] { max-height: none; }
+}
+
 .admin-surface {
   background: rgb(var(--admin-surface));
   border: 1px solid rgb(var(--admin-border));

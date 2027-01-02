@@ -100,7 +100,7 @@ export function AccountAvatar({ account, size = 40, badge = true }: { account: P
         // eslint-disable-next-line @next/next/no-img-element -- platform CDN adresi, Next görüntü vekili kullanılmaz
         <img src={url} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="h-full w-full rounded-full object-cover ring-1 ring-[rgb(var(--color-border))]" />
       ) : (
-        <span className="flex h-full w-full items-center justify-center rounded-full bg-[rgb(var(--color-surface))] font-semibold text-[rgb(var(--color-muted))] ring-1 ring-[rgb(var(--color-border))]" style={{ fontSize: Math.max(11, size * 0.34) }}>
+        <span className="flex h-full w-full items-center justify-center rounded-full bg-[rgb(var(--color-surface))] font-semibold max-lg:[--initials-min:12px] text-[rgb(var(--color-muted))] ring-1 ring-[rgb(var(--color-border))]" style={{ fontSize: `max(var(--initials-min, 11px), ${size * 0.34}px)` }}>
           {initials(account.username ?? account.displayName)}
         </span>
       )}
@@ -251,7 +251,8 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
           className={cn(
             'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold transition-colors',
             size === 'sm' ? 'h-7 text-[12px]' : 'h-8 text-[13px]',
-            o.id === value ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]',
+            'max-lg:h-11 max-lg:rounded-xl',
+            o.id === value ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))] max-lg:bg-[rgb(var(--color-brand))] max-lg:text-white' : 'max-lg:bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]',
             focus,
           )}
         >

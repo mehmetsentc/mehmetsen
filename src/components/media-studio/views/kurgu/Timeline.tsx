@@ -478,7 +478,7 @@ export function Timeline(p: TimelineProps) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[rgb(var(--color-card))]">
-      <div className="flex h-11 shrink-0 items-center border-b border-[rgb(var(--border-subtle))]">
+      <div className="flex h-11 shrink-0 items-center max-lg:[@media(max-height:640px)]:hidden border-b border-[rgb(var(--border-subtle))]">
         {p.lead ? <div className="flex shrink-0 items-center gap-0.5 border-r border-[rgb(var(--color-border))] px-2 max-lg:hidden">{p.lead}</div> : null}
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-2 scrollbar-hide" role="toolbar" aria-label="Klip işlemleri">
           <IconButton icon={Scissors} label="Böl (S)" disabled={none} onClick={p.onSplit} />
@@ -511,7 +511,7 @@ export function Timeline(p: TimelineProps) {
           <button type="button" onClick={fitZoom} title="Bütün videoyu göster" className="h-8 whitespace-nowrap rounded-md px-2 max-sm:hidden text-[13px] font-semibold text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]">
             Sığdır
           </button>
-          <button type="button" onClick={p.onInspect} aria-label="Özellikler" className="st-btn st-btn-secondary st-btn-sm ml-1 max-sm:px-2 lg:hidden">
+          <button type="button" onClick={p.onInspect} aria-label="Özellikler" className="st-btn st-btn-secondary st-btn-sm ml-1 max-lg:min-w-11 max-sm:px-2 lg:hidden">
             <SlidersHorizontal aria-hidden="true" /> <span className="max-sm:hidden">Özellik</span>
           </button>
           <IconButton icon={p.tall ? ChevronsDown : ChevronsUp} label={p.tall ? 'Çizelgeyi küçült' : 'Çizelgeyi yukarı doğru genişlet'} aria-pressed={p.tall} onClick={() => p.onTall(!p.tall)} />

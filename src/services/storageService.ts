@@ -1,4 +1,4 @@
-import { ref, uploadBytes, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
+import { ref, uploadBytes, uploadBytesResumable, getDownloadURL, type UploadTask } from 'firebase/storage'
 import { storage, StoragePaths } from '@/lib/firebase/storage'
 
 function sanitizeFileName(name: string): string {
@@ -12,12 +12,14 @@ function buildFileName(file: File): string {
 async function uploadToPath(
   file: File,
   path: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  onTask?: (task: UploadTask) => void
 ): Promise<string> {
   const storageRef = ref(storage, path)
 
   if (onProgress) {
     const task = uploadBytesResumable(storageRef, file, { contentType: file.type })
+    onTask?.(task)
     return new Promise((resolve, reject) => {
       task.on(
         'state_changed',
@@ -40,10 +42,12 @@ export const storageService = {
     file: File,
     userId: string,
     postId: string,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    /** Duraklatma ve sürdürme için yükleme görevi */
+    onTask?: (task: UploadTask) => void
   ): Promise<string> {
     const path = StoragePaths.POST_MEDIA(userId, postId, buildFileName(file))
-    return uploadToPath(file, path, onProgress)
+    return uploadToPath(file, path, onProgress, onTask)
   },
 
   async uploadPostVideo(

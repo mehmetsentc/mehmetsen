@@ -7,7 +7,9 @@ import {
   AI_PUBLISH_BATCH_CAP,
   authorizeEditorAiPublish,
   publishRawArticlesWithAi,
+  type AiPublishItemResult,
 } from '@/services/crawler/editorial/aiPublish'
+import { AI_PUBLISH_IN_PROGRESS_TR as IN_PROGRESS_TR, aiPublishBlockReasonTr } from '@/services/crawler/editorial/aiPublishEligibility'
 import { BULK_ID_CAP, FILTER_MATCH_CAP } from '@/services/crawler/editorial/bulk'
 import type { CrawlerQualityStatus } from '@/services/crawler/types'
 import type { RawArticleListQuery, RawArticleSort } from '@/services/crawler/store/types'
@@ -134,8 +136,20 @@ export async function POST(request: Request) {
       })
     }
 
+    // UYGUN OLMAYANLAR: silinmiş, yayında ya da şu an yazılan haber için yeni iş açılmaz; nedeni döner.
+    const notEligible: AiPublishItemResult[] = []
+    if (!drainQueued) {
+      const { activeAiWriteIds } = await import('@/services/crawler/editorial/aiWriteJob')
+      const running = await activeAiWriteIds()
+      const checked = await Promise.all(
+        ids.map(async (id) => ({ id, why: running.has(id) ? IN_PROGRESS_TR : aiPublishBlockReasonTr((await store.getRawArticle(id))?.editorialStatus ?? null) }))
+      )
+      for (const c of checked) if (c.why) notEligible.push({ rawArticleId: c.id, outcome: 'skipped', error: c.why })
+      ids = checked.filter((c) => !c.why).map((c) => c.id)
+    }
+
     // Aynı olay yayında mı / seçimde iki kez mi? (son 48 sa ham haberler, Neon) — «allowSameStory» ile geçilir
-    let blocked: import('@/services/news/sameStory.server').SameStoryBlock[] = []
+    let blocked: AiPublishItemResult[] = []
     if (!drainQueued && body.allowSameStory !== true) {
       try {
         const { partitionSameStory } = await import('@/services/news/sameStory.server')
@@ -150,13 +164,14 @@ export async function POST(request: Request) {
       }
     }
 
-    const waiting = drainQueued ? [] : await store.listEditorAiQueued(AI_PUBLISH_BATCH_CAP)
+    blocked = [...notEligible, ...blocked]
+    const waiting = drainQueued || !ids.length ? [] : await store.listEditorAiQueued(AI_PUBLISH_BATCH_CAP)
     const merged = [...new Set([...ids, ...waiting.map((row) => row.id)])].slice(0, AI_PUBLISH_BATCH_CAP)
 
     // ARKA PLAN YAZIMI: pencere hemen kapanır; her haber bitince Üretimler paneli bildirir.
     if (body.background === true && merged.length) {
       const { startAiWriteJob } = await import('@/services/crawler/editorial/aiWriteJob')
-      const job = await startAiWriteJob({ store, ids: merged, by: auth.uid })
+      const job = await startAiWriteJob({ store, ids: merged, by: auth.uid, requestId: typeof body.requestId === 'string' ? body.requestId : null })
       return NextResponse.json({ job, queued: merged.length, requested, blocked }, { status: 202 })
     }
     const result = merged.length

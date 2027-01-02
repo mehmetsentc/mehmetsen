@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Check, X, Pencil, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, X, Pencil, MoreHorizontal } from 'lucide-react'
 import { stripHtmlToNewsPlainText } from '@/lib/stripHtmlToNewsPlainText'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 import { uiOsFixtureNewsDoc } from '@/lib/dev/uiOsFixtureNews'
 import { doc, getDoc, collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db, Collections } from '@/lib/firebase/firestore'
-import { adminNewsService, type AdminNewsSource } from '@/services/adminNewsService'
+import { AdminActionError, adminNewsService, type AdminNewsSource } from '@/services/adminNewsService'
 import { getMobileCategoryLabel, updateNewsCategory } from '@/lib/mobileAdminCategory'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
 import { MobileCategorySheet } from './MobileCategorySheet'
+import { M_CARD, M_PRIMARY, M_SECONDARY, MSheet } from './mobileUi'
+import { readReviewQueue, reviewHref, reviewProgress, type ReviewRef } from './reviewQueue'
 
 interface ReviewDoc {
   id: string
@@ -28,7 +30,19 @@ interface ReviewDoc {
   seoTitle?: string
   seoDescription?: string
   slug?: string
+  /** Okunan sürüm: onay bu sürüme verilir */
+  seenAt?: number | null
+  /** Açıldığında zaten karara bağlanmış taslak */
+  decided?: 'approved' | 'rejected' | null
 }
+
+const READ_TIMEOUT_MS = 15_000
+/** Bağlantı yokken Firestore okuması bitmez; süre dolunca ekran «yeniden dene» der. */
+const withTimeout = <T,>(p: Promise<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('read_timeout')), READ_TIMEOUT_MS)
+    p.then(resolve, reject).finally(() => clearTimeout(t))
+  })
 
 export function MobileApprovalReview({ id }: { id: string }) {
   const router = useRouter()
@@ -39,12 +53,14 @@ export function MobileApprovalReview({ id }: { id: string }) {
   const { can } = useCmsAuth()
 
   const [docData, setDocData] = useState<ReviewDoc | null>(null)
-  const [queueIds, setQueueIds] = useState<string[]>([])
+  const [queue, setQueue] = useState<ReviewRef[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  /** Onay/red sonucu kesinleşmediyse haber ekranda kalır, neden burada yazar. */
+  const [problem, setProblem] = useState<{ text: string; stale: boolean; done: boolean } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [categoryOpen, setCategoryOpen] = useState(false)
@@ -55,9 +71,10 @@ export function MobileApprovalReview({ id }: { id: string }) {
     async function load() {
       setLoading(true)
       setLoadError(false)
+      setProblem(null)
       try {
         if (source === 'newsQueue') {
-          const snap = await getDoc(doc(db, Collections.NEWS_QUEUE, id))
+          const snap = await withTimeout(getDoc(doc(db, Collections.NEWS_QUEUE, id)))
           if (!snap.exists() || cancelled) {
             if (!cancelled) setDocData(null)
             return
@@ -82,7 +99,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
           const col = source === 'newsDrafts' ? 'newsDrafts' : Collections.NEWS
           // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
           const fixture = process.env.NODE_ENV === 'development' && UI_OS_FIXTURE ? uiOsFixtureNewsDoc(id) : null
-          const snap = fixture ? null : await getDoc(doc(db, col, id))
+          const snap = fixture ? null : await withTimeout(getDoc(doc(db, col, id)))
           if (cancelled) return
           if (snap && !snap.exists()) return setDocData(null)
           const data = (fixture ?? snap!.data()) as Record<string, unknown>
@@ -99,6 +116,8 @@ export function MobileApprovalReview({ id }: { id: string }) {
             seoTitle: (data.seoTitle as string) || '',
             seoDescription: (data.seoDescription as string) || '',
             slug: (data.slug as string) || '',
+            seenAt: source === 'newsDrafts' && typeof data.updatedAt === 'number' ? data.updatedAt : null,
+            decided: source === 'newsDrafts' && (data.draftStatus === 'approved' || data.draftStatus === 'rejected') ? data.draftStatus : null,
           })
         }
       } catch {
@@ -119,6 +138,8 @@ export function MobileApprovalReview({ id }: { id: string }) {
 
   useEffect(() => {
     if (!rapid && source !== 'newsDrafts') return
+    const listed = rapid ? readReviewQueue() : []
+    if (reviewProgress(listed, id, source)) return setQueue(listed) // listeden başlatıldı: sıra listeyle aynı
     void getDocs(
       query(
         collection(db, 'newsDrafts'),
@@ -127,31 +148,40 @@ export function MobileApprovalReview({ id }: { id: string }) {
         limit(80)
       )
     ).then((snap) =>
-      setQueueIds(
+      setQueue(
         snap.docs
           .filter((d) => {
             const data = d.data()
             return data.isDuplicate !== true && data.categoryId !== 'tekrarlayan'
           })
-          .map((d) => d.id)
+          .map((d) => ({ id: d.id, source: 'newsDrafts' as const }))
       )
     ).catch((err) => console.warn('[onay] sıradaki haberler okunamadı; tek haber incelemesi sürer', err))
-  }, [rapid, source])
+  }, [rapid, source, id])
 
-  const progress = useMemo(() => {
-    const idx = queueIds.indexOf(id)
-    if (idx < 0) return null
-    return { current: idx + 1, total: queueIds.length, nextId: queueIds[idx + 1] ?? null }
-  }, [queueIds, id])
+  const progress = useMemo(() => reviewProgress(queue, id, source), [queue, id, source])
 
   function flash(msg: string) {
     setToast(msg)
     window.setTimeout(() => setToast(null), 1800)
   }
 
+  /** Sunucu sonucu kesinleşmeden haber «onaylandı» sayılmaz ve sıradakine geçilmez. */
+  function showProblem(e: unknown, fallback: string) {
+    const code = e instanceof AdminActionError ? e.code : null
+    const offline = !(e instanceof AdminActionError) && e instanceof TypeError
+    setProblem({
+      text: offline
+        ? 'Bağlantı koptu, sonuç öğrenilemedi. Yeniden denemek güvenli: aynı haber ikinci kez yayımlanmaz.'
+        : e instanceof Error && e.message ? e.message : fallback,
+      stale: code === 'draft_changed' || code === 'approval_in_progress',
+      done: code === 'already_approved',
+    })
+  }
+
   async function goNextOrList() {
-    if (progress?.nextId) {
-      router.replace(`/admin/approvals/${progress.nextId}?source=newsDrafts${rapid ? '&mode=rapid' : ''}`)
+    if (progress?.next) {
+      router.replace(reviewHref(progress.next, rapid))
       return
     }
     router.replace('/admin/news?filter=pending')
@@ -162,13 +192,15 @@ export function MobileApprovalReview({ id }: { id: string }) {
       flash('Onay yetkiniz yok')
       return
     }
+    if (busy) return
     setBusy(true)
+    setProblem(null)
     try {
-      await adminNewsService.approve(id, source)
-      flash('Haber onaylandı')
+      await adminNewsService.approve(id, source, docData?.seenAt)
+      flash('Haber yayımlandı')
       await goNextOrList()
     } catch (e) {
-      flash(e instanceof Error ? e.message : 'Onay başarısız')
+      showProblem(e, 'Onay başarısız')
     } finally {
       setBusy(false)
     }
@@ -195,14 +227,16 @@ export function MobileApprovalReview({ id }: { id: string }) {
   }
 
   async function onReject(reason?: string) {
+    if (busy) return
     setBusy(true)
+    setProblem(null)
     setRejectOpen(false)
     try {
-      await adminNewsService.reject(id, source, reason)
+      await adminNewsService.reject(id, source, reason, docData?.seenAt)
       flash('Haber reddedildi')
       await goNextOrList()
     } catch (e) {
-      flash(e instanceof Error ? e.message : 'Red başarısız')
+      showProblem(e, 'Red başarısız')
     } finally {
       setBusy(false)
     }
@@ -253,12 +287,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-[rgb(var(--color-text))]">Onay inceleme</p>
-          {progress ? (
-            <p className="text-[11px] text-[rgb(var(--color-muted))]">
-              {progress.current} / {progress.total}
-            </p>
-          ) : null}
+          <h1 className="truncate text-[18px] font-semibold text-[rgb(var(--color-text))]">Tam ekran haber onayı</h1>
         </div>
         <button
           type="button"
@@ -270,127 +299,78 @@ export function MobileApprovalReview({ id }: { id: string }) {
         </button>
       </header>
 
-      <div className="flex-1 px-4 pb-28 pt-3">
-        {docData.image ? (
-          <div className="mb-4 overflow-hidden rounded-2xl">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={docData.image} alt="" className="aspect-[16/10] w-full object-cover" />
+      <div className="mx-auto w-full max-w-2xl flex-1 space-y-3 px-4 pb-40 pt-3">
+        {progress ? (
+          <div className="flex min-h-11 items-center justify-between text-[15px]">
+            <span className="font-semibold">{progress.current} / {progress.total} haber</span>
+            {progress.next ? <button type="button" className="-mr-2 px-2 font-medium text-[rgb(var(--text-link))]" onClick={() => router.replace(reviewHref(progress.next, rapid))}>Sonraki →</button> : null}
           </div>
         ) : null}
-
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCategoryOpen(true)}
-            disabled={categorySaving}
-            className="flex min-h-11 items-center rounded-md bg-[rgb(var(--color-brand))]/10 px-3 py-2 text-[10px] font-bold uppercase text-[rgb(var(--color-brand))] disabled:opacity-60"
-          >
-            {getMobileCategoryLabel(docData.categoryId) || 'Kategori'} ›
-          </button>
-          {docData.isBreaking ? (
-            <span className="rounded-md bg-red-500/10 px-2 py-1 text-[10px] font-bold uppercase text-red-600">
-              Son Dakika
-            </span>
-          ) : null}
-        </div>
-
-        <h1 className="text-[1.45rem] font-extrabold leading-tight tracking-tight text-[rgb(var(--color-text))]">
-          {docData.title}
-        </h1>
-        {docData.summary ? (
-          <p className="mt-3 text-[15px] leading-relaxed text-[rgb(var(--color-muted))]">{docData.summary}</p>
+        {docData.image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={docData.image} alt="Haber görseli" className="aspect-video w-full rounded-xl object-cover" />
         ) : null}
-
-        <section className="mt-5 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber</h2>
+        <div>
+          <button type="button" onClick={() => setCategoryOpen(true)} disabled={categorySaving} className="-mx-2 flex min-h-11 items-center px-2 text-[13px] font-medium text-[rgb(var(--color-muted))] disabled:opacity-60">
+            {docData.isBreaking ? 'Son dakika · ' : ''}{getMobileCategoryLabel(docData.categoryId) || 'Kategori seç'} · <span className="ml-1 text-[rgb(var(--text-link))]">değiştir</span>
+          </button>
+          <h2 className="text-[20px] font-semibold leading-snug text-[rgb(var(--color-text))]">{docData.title}</h2>
+        </div>
+        {docData.summary ? (
+          <section className={cn(M_CARD, 'p-3')}>
+            <h3 className="text-[15px] font-semibold">Spot</h3>
+            <p className="mt-1 text-[15px] leading-relaxed text-[rgb(var(--color-muted))]">{docData.summary}</p>
+          </section>
+        ) : null}
+        <section className={cn(M_CARD, 'p-3')}>
+          <h3 className="text-[15px] font-semibold">Haber metni</h3>
           {/* Metnin tamamı: editör sonunu görmeden onaylamasın. «##» satırları ara başlıktır. */}
-          <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-[rgb(var(--color-text))] [overflow-wrap:anywhere]">
+          <div className="mt-1 space-y-3 text-[15px] leading-relaxed text-[rgb(var(--color-text))] [overflow-wrap:anywhere]">
             {(docData.content || '').split(/\n+/).map((line, i) => {
               const heading = /^#{1,6}\s+(.+)$/.exec(line.trim())
-              if (heading) return <h3 key={i} className="pt-1 text-[16px] font-bold">{heading[1]}</h3>
+              if (heading) return <h4 key={i} className="pt-1 text-[16px] font-semibold">{heading[1]}</h4>
               return line.trim() ? <p key={i}>{line}</p> : null
             })}
           </div>
         </section>
-
-        <section className="mt-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Kaynak</h2>
-          <p className="mt-1 text-sm font-semibold text-[rgb(var(--color-text))]">{docData.source || '—'}</p>
-        </section>
-
-        <section className="mt-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">SEO / Medya</h2>
-          <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
+        <section className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
+          <h3 className="text-[15px] font-semibold text-[rgb(var(--text-link))]">Editoryal kontrol</h3>
+          <p className="mt-0.5 text-[14px]">Kaynak: {docData.source || 'belirtilmemiş'}</p>
+          <div className="mt-2 flex flex-wrap gap-2 text-[13px] font-medium">
+            <Flag ok={Boolean(docData.source)} label="Kaynak" />
             <Flag ok={seoOk} label="Başlık" />
             <Flag ok={descOk} label="Açıklama" />
-            <Flag ok={Boolean(docData.slug)} label="Slug" />
             <Flag ok={imageOk} label="Görsel" />
           </div>
+          <p className="mt-2 text-[13px] text-[rgb(var(--color-muted))]">Tarih, il, görsel hakkı ve tekrar kontrolünü sen yaparsın.</p>
         </section>
+        {docData.decided !== 'approved' && !problem?.done ? <button type="button" disabled={busy} onClick={() => setMenuOpen(true)} className={cn(M_SECONDARY, 'w-full')}>Düzelt / reddet</button> : null}
       </div>
 
-      <div
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]/95 px-2 pt-2 backdrop-blur"
-        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
-      >
-        <div className="mx-auto flex max-w-lg gap-1.5">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setRejectOpen(true)}
-            className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-red-300 text-sm font-semibold text-red-600 disabled:opacity-60"
-          >
-            <X className="h-4 w-4 shrink-0" />
-            Reddet
-          </button>
-          <Link
-            href={`/admin/news/${id}/edit?from=approvals&source=${source}${rapid ? '&mode=rapid' : ''}`}
-            className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-[rgb(var(--color-border))] text-sm font-semibold text-[rgb(var(--color-text))]"
-          >
-            <Pencil className="h-4 w-4 shrink-0" />
-            Düzenle
-          </Link>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onApprove()}
-            className="flex min-h-11 min-w-0 flex-[1.2] items-center justify-center gap-1 rounded-xl bg-[rgb(var(--color-brand))] text-sm font-bold text-white disabled:opacity-60"
-          >
-            <Check className="h-4 w-4 shrink-0" />
-            Onayla
-          </button>
-        </div>
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-4 pt-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        {problem || docData.decided ? (
+          <div role="alert" className="mx-auto mb-2 flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3 text-[14px]">
+            <p className={cn('min-w-0 flex-1', problem && !problem.done ? 'text-red-700 dark:text-red-300' : 'text-[rgb(var(--color-text))]')}>
+              {problem?.text ?? (docData.decided === 'approved' ? 'Bu haber daha önce onaylanmış ve yayımlanmış.' : 'Bu haber daha önce reddedilmiş. Onaylarsanız yayımlanır.')}
+            </p>
+          </div>
+        ) : null}
+        {docData.decided === 'approved' || problem?.done ? (
+          <button type="button" onClick={() => void goNextOrList()} className={cn(M_PRIMARY, 'mx-auto flex w-full max-w-2xl')}>{progress?.next ? 'Sıradaki habere geç' : 'Onay listesine dön'}</button>
+        ) : problem?.stale ? (
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className={cn(M_PRIMARY, 'mx-auto flex w-full max-w-2xl')}>Son hâlini getir</button>
+        ) : <>
+        <p className="mx-auto mb-1.5 max-w-2xl text-[13px] text-[rgb(var(--color-muted))]">Onay haberi web sitesinde yayımlar; sosyal medyada paylaşmaz.</p>
+        <button type="button" disabled={busy} onClick={() => void onApprove()} className={cn(M_PRIMARY, 'mx-auto flex w-full max-w-2xl')}>{busy ? 'Yayımlanıyor…' : problem ? 'Yeniden dene' : progress?.next ? 'Onayla ve sıradakine geç' : 'Onayla ve yayımla'}</button></>}
       </div>
 
       {menuOpen ? (
-        <div className="fixed inset-0 z-40">
-          <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-[rgb(var(--color-card))] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              className="flex min-h-12 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-red-600"
-              onClick={() => {
-                setMenuOpen(false)
-                setRejectOpen(true)
-              }}
-            >
-              <X className="h-4 w-4" />
-              Reddet
-            </button>
-            {progress?.nextId ? (
-              <button
-                type="button"
-                className="flex min-h-12 w-full items-center rounded-xl px-3 text-left text-sm font-semibold text-[rgb(var(--color-text))]"
-                onClick={() => {
-                  setMenuOpen(false)
-                  router.replace(`/admin/approvals/${progress.nextId}?source=newsDrafts${rapid ? '&mode=rapid' : ''}`)
-                }}
-              >
-                Atla / Sonraki
-              </button>
-            ) : null}
+        <MSheet title="Düzelt / reddet" onClose={() => setMenuOpen(false)}>
+          <div className="divide-y divide-[rgb(var(--color-border))]">
+            <Link href={`/admin/news/${id}/edit?from=approvals&source=${source}${rapid ? '&mode=rapid' : ''}`} className="flex min-h-12 items-center gap-3 text-[15px] font-medium"><Pencil className="h-5 w-5" aria-hidden /> Haberi düzenle</Link>
+            <button type="button" className="flex min-h-12 w-full items-center gap-3 text-left text-[15px] font-medium text-red-700 dark:text-red-300" onClick={() => { setMenuOpen(false); setRejectOpen(true) }}><X className="h-5 w-5" aria-hidden /> Reddet</button>
           </div>
-        </div>
+        </MSheet>
       ) : null}
 
       {rejectOpen ? (
@@ -435,8 +415,8 @@ export function MobileApprovalReview({ id }: { id: string }) {
 
 function Flag({ ok, label }: { ok: boolean; label: string }) {
   return (
-    <span className={cn('rounded-md px-2 py-1', ok ? 'bg-emerald-500/10 text-emerald-700' : 'bg-amber-500/10 text-amber-700')}>
-      {label} {ok ? '✓' : '⚠'}
+    <span className={cn('rounded-md px-2 py-1', ok ? 'bg-emerald-500/10 text-emerald-800 dark:text-[#39B98A]' : 'bg-amber-500/10 text-amber-800 dark:text-[#EDB64F]')}>
+      {label}: {ok ? 'var' : 'eksik'}
     </span>
   )
 }

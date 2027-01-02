@@ -42,3 +42,29 @@ export function cardTextWarnings(c: CardTextInput | null | undefined, max = 4): 
   })
   return out.slice(0, max)
 }
+
+/** Manşet kartının renkleri (newsCardRender CARD_THEMES ile aynı anahtarlar). */
+export const CARD_THEME_CHOICES: ReadonlyArray<{ id: string; label: string; color: string }> = [
+  { id: 'haber', label: 'Kırmızı', color: '#D91B1B' },
+  { id: 'asayis', label: 'Lacivert', color: '#1E3A8A' },
+  { id: 'dunya', label: 'Mavi', color: '#1D4ED8' },
+  { id: 'saglik', label: 'Turkuaz', color: '#0F766E' },
+  { id: 'spor', label: 'Yeşil', color: '#15803D' },
+  { id: 'ekonomi', label: 'Turuncu', color: '#B45309' },
+  { id: 'magazin', label: 'Pembe', color: '#BE185D' },
+  { id: 'kultur', label: 'Mor', color: '#7E22CE' },
+  { id: 'kaza-olum', label: 'Gri, siyah beyaz', color: '#374151' },
+  { id: 'cerceve', label: 'Çerçeve', color: '#B91C1C' },
+  { id: 'minimal', label: 'Minimal', color: '#B91C1C' },
+  { id: 'dramatik', label: 'Dramatik', color: '#B91C1C' },
+]
+
+export const CAPTION_MAX = 2200
+/** Editörün yazdığı açıklama; boşsa null (haberden hazırlanan kullanılır). Haber bağlantısı hesabın ölçüm bağlantısıyla değişir. */
+export function editedCaption(raw: unknown, plainUrl: string | null, trackedUrl: string | null): string | null {
+  const text = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim().slice(0, CAPTION_MAX) : ''
+  if (!text) return null
+  if (!plainUrl || !trackedUrl || !text.includes(plainUrl)) return text
+  const out = text.replace(plainUrl, () => trackedUrl)
+  return out.length > CAPTION_MAX ? text : out
+}

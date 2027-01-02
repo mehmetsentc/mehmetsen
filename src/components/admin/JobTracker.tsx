@@ -307,7 +307,7 @@ export function JobTracker() {
           'pointer-events-auto inline-flex items-center gap-2 rounded-full font-semibold shadow-lg transition-colors',
           running.length
             ? 'h-11 bg-[rgb(var(--color-brand))] px-4 text-sm text-white'
-            : 'h-9 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 text-xs text-[rgb(var(--color-muted))] opacity-80 hover:opacity-100',
+            : 'h-9 max-lg:h-11 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 text-xs text-[rgb(var(--color-muted))] opacity-80 hover:opacity-100',
           // UI-OS-1 final görsel kabul: boşta «Üretim yok» düğmesi hiçbir genişlikte içeriğin (son satır
           // eylemleri) üstüne binmesin — yalnız süren ya da biten üretim varken görünür
           !running.length && !finished.length && !open && 'hidden',

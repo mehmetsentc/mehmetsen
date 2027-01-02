@@ -18,6 +18,8 @@ type HealthCheck = {
   href?: string
 }
 
+const STATUS_TEXT: Record<HealthCheck['status'], string> = { HEALTHY: 'Sağlıklı', DEGRADED: 'Uyarı', DOWN: 'Çalışmıyor', UNKNOWN: 'Bilinmiyor' }
+
 async function authHeaders(): Promise<Record<string, string>> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   return token ? { Authorization: `Bearer ${token}` } : {}
@@ -52,7 +54,7 @@ export default function SystemHealthPage() {
   return (
     <AdminOsPageShell
       title="Sistem Durumu"
-      subtitle="DB · AI · Social · Queue · Cron — secret değerleri gösterilmez"
+      subtitle="Veri tabanı, AI, sosyal medya, kuyruk ve zamanlı işler. Gizli değerler gösterilmez."
       actions={
         <button
           type="button"
@@ -67,12 +69,12 @@ export default function SystemHealthPage() {
         items={[
           { label: 'Sağlıklı', value: String(healthy), tone: 'ok' },
           { label: 'Uyarı', value: String(degraded), tone: 'warn' },
-          { label: 'Down', value: String(down), tone: down ? 'warn' : 'default' },
+          { label: 'Çalışmıyor', value: String(down), tone: down ? 'warn' : 'default' },
           { label: 'Son tarama', value: at ? new Date(at).toLocaleTimeString('tr-TR') : '—' },
         ]}
       />
       {error ? (
-        <AdminOsEmptyState title="Probe başarısız" description={error} />
+        <AdminOsEmptyState title="Sistem durumu okunamadı" description={error} />
       ) : (
         <div className="divide-y divide-[rgb(var(--color-border))] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
           {checks.map((c) => (
@@ -90,10 +92,10 @@ export default function SystemHealthPage() {
                 <p className="text-sm font-semibold text-[rgb(var(--color-text))]">{c.label}</p>
                 <p className="text-xs text-[rgb(var(--color-muted))]">{c.detail}</p>
               </div>
-              <span className="text-[10px] font-bold uppercase text-[rgb(var(--color-muted))]">{c.status}</span>
+              <span className="text-xs font-semibold text-[rgb(var(--color-muted))]">{STATUS_TEXT[c.status]}</span>
               {c.href ? (
-                <Link href={c.href} className="text-xs font-semibold text-[rgb(var(--color-brand))]">
-                  Aç →
+                <Link href={c.href} className="text-xs font-semibold text-[rgb(var(--text-link))] max-lg:-my-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:px-2 max-lg:text-[14px]">
+                  Aç
                 </Link>
               ) : null}
             </div>
@@ -101,7 +103,7 @@ export default function SystemHealthPage() {
         </div>
       )}
       <p className="text-[11px] text-[rgb(var(--color-muted))]">
-        Cron detayı için <Link className="font-semibold text-[rgb(var(--color-brand))]" href="/admin/cron">Cron İzleme</Link>
+        Zamanlı işlerin ayrıntısı: <Link className="font-semibold text-[rgb(var(--text-link))] max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:text-[14px]" href="/admin/cron">Cron izleme</Link>
       </p>
     </AdminOsPageShell>
   )

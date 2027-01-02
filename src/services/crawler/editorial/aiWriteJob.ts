@@ -12,7 +12,7 @@ import 'server-only'
  * 5 dakikalık cron işi devralır ve yalnız bitmemiş haberleri yazar (en çok 3 kez).
  * Ayrı kuyruk / cron / ücretli servis yok — video işlerinin altyapısı kullanılır.
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { REEL_JOBS_COLLECTION, reelJobId, settleReelJob, startReelJob, type ReelJobView } from '@/lib/reels/reelJobs'
@@ -123,8 +123,27 @@ async function runAiWrite(opts: {
   }
 }
 
-export async function startAiWriteJob(opts: { store: CrawlerStore; ids: string[]; by: string }): Promise<ReelJobView> {
-  const jobId = `aiwrite_${reelJobId(null).replace(/^job_/, '')}`
+/** Şu an yazılan haberler (bitenler hariç). Okunamazsa boş döner: yazım durmaz, boru hattı kopyayı ayrıca eler. */
+export async function activeAiWriteIds(now = Date.now()): Promise<Set<string>> {
+  const out = new Set<string>()
+  try {
+    const snap = await getAdminFirestore().collection(REEL_JOBS_COLLECTION).where('startedAt', '>=', now - AI_WRITE_BACKGROUND_BUDGET_MS).limit(50).get()
+    for (const doc of snap.docs) {
+      const d = doc.data() as AiWriteDoc
+      if (!doc.id.startsWith('aiwrite_') || d.status !== 'running') continue
+      const finished = new Set((parseAiWriteProgress(d.progressJson)?.items ?? []).map((i) => i.id))
+      for (const id of idsOf(d)) if (!finished.has(id)) out.add(id)
+    }
+  } catch (err) {
+    console.warn('[ai-write] süren işler okunamadı:', err instanceof Error ? err.message : err)
+  }
+  return out
+}
+
+/** `requestId`: çift dokunma ya da ağ tekrarı aynı işe bağlanır, ikinci iş açılmaz. */
+export async function startAiWriteJob(opts: { store: CrawlerStore; ids: string[]; by: string; requestId?: string | null }): Promise<ReelJobView> {
+  const tail = opts.requestId ? createHash('sha256').update(`${opts.by}|${opts.requestId}`).digest('hex').slice(0, 24) : reelJobId(null).replace(/^job_/, '')
+  const jobId = `aiwrite_${tail}`
   const ids = [...new Set(opts.ids)]
   return startReelJob({
     jobId,

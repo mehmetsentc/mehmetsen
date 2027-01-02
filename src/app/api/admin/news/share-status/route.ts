@@ -8,6 +8,7 @@
  *
  * Yalnız okur; liste sayfası açıldığında bir kez çağrılır (yoklama yok).
  */
+import { cardRecords } from '@/lib/social/accounts/cardLedger'
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
 import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
 import { getAdminFirestore } from '@/lib/firebase/admin'
@@ -62,6 +63,15 @@ export async function POST(request: Request) {
       }
     }),
   )
+
+  // Kart paylaşımları ayrı kimlikle yazılır. Yalnız tek haberin ekranında okunur; listede haber başına ek sorgu olmasın.
+  if (ids.length === 1) {
+    for (const r of await cardRecords(ids[0]!)) {
+      if (r.status !== 'succeeded' || !r.accountId) continue
+      rows.push({ newsId: ids[0]!, accountId: r.accountId, platform: r.platform, format: r.format, at: r.updatedAt })
+      accountIds.add(r.accountId)
+    }
+  }
 
   const names = new Map<string, string>()
   await Promise.all(

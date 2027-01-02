@@ -29,6 +29,7 @@ import { AccountDetailPanel, type DetailTab } from '@/components/admin/social/ac
 import type { ReturnedAccount } from '@/components/social/SocialAccountsManager'
 import type { SocialAccountRow, SocialMe } from '@/components/social/socialClient'
 import { accountState, confirmDiscard } from '@/lib/social/accounts/accountListView'
+import { scopeRows } from '@/components/social/scopeText'
 import { RESULT_MESSAGES } from '@/lib/social/accounts/connect/resultMessages'
 import { forgetScopeDraft, forgetSettingsReturn, readScopeDraft } from '@/lib/social/accounts/settingsReturn'
 import { useLeaveGuard } from '../leaveGuard'
@@ -77,9 +78,9 @@ export function AccountWorkspace({ accountId, tab }: { accountId: string; tab: A
           </div>
           {a.workload ? (
             <div className="hidden items-center gap-4 text-[12.5px] md:flex">
-              <Link href={accountHref(a.id, 'mesajlar')} className="flex items-center gap-1 hover:underline"><Inbox className="h-4 w-4" aria-hidden /> <b>{a.workload.awaitingMessages}</b> mesaj</Link>
-              <Link href={accountHref(a.id, 'yorumlar')} className="flex items-center gap-1 hover:underline"><MessageSquare className="h-4 w-4" aria-hidden /> <b>{a.workload.awaitingComments}</b> yorum</Link>
-              <Link href={accountHref(a.id, 'takvim')} className="flex items-center gap-1 hover:underline"><CalendarClock className="h-4 w-4" aria-hidden /> <b>{a.workload.scheduled}</b> planlı</Link>
+              <Link href={accountHref(a.id, 'mesajlar')} className="flex items-center gap-1 hover:underline max-lg:min-h-11"><Inbox className="h-4 w-4" aria-hidden /> <b>{a.workload.awaitingMessages}</b> mesaj</Link>
+              <Link href={accountHref(a.id, 'yorumlar')} className="flex items-center gap-1 hover:underline max-lg:min-h-11"><MessageSquare className="h-4 w-4" aria-hidden /> <b>{a.workload.awaitingComments}</b> yorum</Link>
+              <Link href={accountHref(a.id, 'takvim')} className="flex items-center gap-1 hover:underline max-lg:min-h-11"><CalendarClock className="h-4 w-4" aria-hidden /> <b>{a.workload.scheduled}</b> planlı</Link>
             </div>
           ) : null}
         </div>
@@ -135,13 +136,14 @@ function Overview({ a }: { a: StudioAccount }) {
           {miss.length ? <Alert text={`Eksik izin: ${miss.map((c) => CAPABILITY_LABEL[c.key]).join(', ')}`} to={accountHref(a.id, 'ayarlar')} /> : null}
         </div>
       ) : null}
+      <PhonePermissions a={a} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-3">
         <Stat label="Son 7 gün paylaşım" v={central ? stats.week : null} />
         <Stat label="Cevap bekleyen mesaj" v={a.workload?.awaitingMessages ?? null} href={accountHref(a.id, 'mesajlar')} />
         <Stat label="Cevap bekleyen yorum" v={a.workload?.awaitingComments ?? null} href={accountHref(a.id, 'yorumlar')} />
         <Stat label="Sorunlu paylaşım" v={central ? stats.failed + stats.uncertain : null} href={accountHref(a.id, 'paylasimlar')} />
       </div>
-      <Section title="Son paylaşımlar" className="lg:col-span-2" action={<Link href={accountHref(a.id, 'paylasimlar')} className="text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline">Tümü</Link>}>
+      <Section title="Son paylaşımlar" className="lg:col-span-2" action={<Link href={accountHref(a.id, 'paylasimlar')} className="text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-end max-lg:text-[14px]">Tümü</Link>}>
         {!central ? (
           <p className={cn('p-4 text-[13px]', muted)}>Paylaşım geçmişi merkez yöneticilere açıktır.</p>
         ) : posts.loading && !posts.data ? (
@@ -164,7 +166,7 @@ function Overview({ a }: { a: StudioAccount }) {
           </ul>
         )}
       </Section>
-      <Section title="Sıradaki planlar" action={<Link href={accountHref(a.id, 'takvim')} className="text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline">Takvim</Link>}>
+      <Section title="Sıradaki planlar" action={<Link href={accountHref(a.id, 'takvim')} className="text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-end max-lg:text-[14px]">Takvim</Link>}>
         {plans.loading && !plans.data ? (
           <Loading />
         ) : upcoming.length === 0 ? (
@@ -181,6 +183,53 @@ function Overview({ a }: { a: StudioAccount }) {
         )}
       </Section>
     </div>
+  )
+}
+
+/** Telefonda hesabın ilk bilgisi: kapsamı, biçimleri ve platform izinleri tek yerde. Kapsam yalnız telefonda okunur (masaüstünde ek istek yok). */
+function PhonePermissions({ a }: { a: StudioAccount }) {
+  const [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1023px)')
+    const read = () => setPhone(m.matches)
+    read()
+    m.addEventListener('change', read)
+    return () => m.removeEventListener('change', read)
+  }, [])
+  const rows = useStudioQuery<{ accounts: SocialAccountRow[] }>(phone ? '/api/social/accounts' : null)
+  const row = rows.data?.accounts.find((x) => x.id === a.id) ?? null
+  const link = cn(btnSecondary, 'min-h-12 w-full justify-center text-[14px]')
+  return (
+    <section aria-label="Kapsam ve izinler" className={cn(card, 'p-3 lg:hidden')}>
+      <h2 className="text-[17px] font-semibold">Kapsam ve izinler</h2>
+      <p className={cn('mt-1 text-[14px]', muted)}>{a.ownership.citySlug ? `${provinceName(a.ownership.citySlug)} hesabı` : 'İle bağlı olmayan hesap'}</p>
+      {row?.publishScope ? (
+        <dl className="mt-2 divide-y divide-[rgb(var(--color-border))]">
+          {scopeRows(row.publishScope).map((r) => (
+            <div key={r.label} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-1.5 text-[14px]">
+              <dt className={cn('shrink-0', muted)}>{r.label}</dt>
+              <dd className="ml-auto min-w-0 flex-1 basis-32 max-w-full text-right font-medium">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : rows.error ? (
+        <div className="mt-2 flex items-center justify-between gap-3 text-[14px]"><p>Kapsam okunamadı.</p><button type="button" className={cn(btnSecondary, 'min-h-11')} onClick={() => void rows.reload()}>Yeniden dene</button></div>
+      ) : rows.data ? (
+        <p className={cn('mt-2 text-[14px]', muted)}>Bu hesabın kayıtlı yayın kapsamı yok ya da sizin yetkinizde değil.</p>
+      ) : <p className={cn('mt-2 text-[14px]', muted)}>Kapsam yükleniyor…</p>}
+      <h3 className="mt-3 text-[15px] font-semibold">Platformun verdiği izinler</h3>
+      <ul className="mt-1 divide-y divide-[rgb(var(--color-border))]">
+        {a.capabilities.filter((c) => c.key === 'post' || c.key === 'video' || c.key === 'story').map((c) => {
+          const s = CAP_STATE[c.state as keyof typeof CAP_STATE] ?? CAP_STATE.unknown
+          return <li key={c.key} className="flex min-h-11 items-center justify-between gap-3 text-[14px]"><span>{CAPABILITY_LABEL[c.key]}</span><span className={cn('flex items-center gap-1.5 font-semibold', s.tone)}><s.Icon className="h-4 w-4" aria-hidden />{s.t}</span></li>
+        })}
+      </ul>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {row?.canManage && row.publishScope ? <Link href={`${accountHref(a.id, 'ayarlar')}?bolum=kapsam`} className={link}>Kapsamı düzenle</Link> : null}
+        <Link href={`${accountHref(a.id, 'ayarlar')}?bolum=yetenekler`} className={link}>İzinleri denetle</Link>
+      </div>
+      {row && !row.canManage ? <p className={cn('mt-2 text-[13px]', muted)}>Kapsamı yalnız hesabı yönetenler değiştirebilir; burada salt okunur.</p> : null}
+    </section>
   )
 }
 

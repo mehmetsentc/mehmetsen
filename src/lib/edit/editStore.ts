@@ -102,6 +102,33 @@ export async function createEditProject(uid: string, raw: Record<string, unknown
   return { ok: true, value: p }
 }
 
+/** HIZLI KURGU → PROFESYONEL DÜZENLEME: sahneler aynı sırayla çizelgeye taşınır; hikâye projesi değişmez. */
+export async function editProjectFromStory(uid: string, storyId: unknown, now: number): Promise<StoreResult<EditProject>> {
+  const [{ getStory }, { storyEditId, storyToEdit }] = await Promise.all([import('@/lib/story/storyStore'), import('@/lib/story/storyToEdit')])
+  const story = typeof storyId === 'string' ? await getStory(storyId) : null
+  if (!story) return fail(404, 'not_found', 'Proje bulunamadı')
+  if (story.rights.kind === 'found_online') return fail(409, 'rights', 'Görüntülerin yayın hakkı işaretlenmemiş')
+  const videos = new Map<string, string>()
+  for (const a of story.assets) {
+    if (a.kind !== 'video' || a.source !== 'library') continue
+    const m = await libraryVideoMeta(a.ref)
+    if (m.ok && m.value.url) videos.set(a.ref, m.value.url)
+  }
+  const made = storyToEdit(story, videos, now)
+  if (!made.ok) return fail(409, 'no_media', made.message)
+  const p = blank(uid, now, { id: storyEditId(story, uid), title: cleanText(story.title, TITLE_MAX) || 'Yeni proje', caption: story.caption, aspect: story.format === 'horizontal' ? '16:9' : '9:16', ...made.value })
+  const ref = col().doc(p.id)
+  const prev = await getAdminFirestore().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    if (s.exists) return withDefaults(s.data() as EditProject)
+    tx.set(ref, p)
+    return null
+  })
+  if (prev) return { ok: true, value: prev }
+  await audit(uid, 'create', p, { fromStory: story.id })
+  return { ok: true, value: p }
+}
+
 // ── media ────────────────────────────────────────────────────────────────────
 
 /** Remote video duration (dosya geçici indirilir; bkz. localMedia). */
@@ -143,7 +170,7 @@ function ownUploadUrl(url: unknown, uid: string, projectId: string): url is stri
   }
 }
 
-/** Add media: { kind:'library', videoItemId } · { kind:'upload', url, name, type:'image' } · { kind:'news', newsId } */
+/** Add media: { kind:'library', videoItemId } · { kind:'upload', url, name, type:'image' } · { kind:'news', newsId } · { kind:'track', trackId } */
 export async function addAssets(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<{ project: EditProject; added: EditAsset[] }>> {
   const p = await getEditProject(id)
   if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
@@ -163,6 +190,9 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
       if (durationMs === null) return fail(422, 'video_unreadable', 'Video okunamadı (bozuk ya da desteklenmeyen biçim)')
       added.push({ id: newItemId(), kind: 'video', source: 'upload', url, name: cleanText(raw.name, 80) || 'Video', durationMs, posterUrl: null, addedAt: now, ...credit })
     } else added.push({ id: newItemId(), kind: 'image', source: 'upload', url, name: cleanText(raw.name, 80) || 'Fotoğraf', durationMs: null, posterUrl: url, addedAt: now, ...credit })
+  } else if (raw.kind === 'track') {
+    const r = await addTrackItem(uid, p, raw.trackId, now)
+    return r.ok ? { ok: true, value: { project: r.value, added: [] } } : r
   } else if (raw.kind === 'news') {
     const n = await newsMedia(String(raw.newsId ?? ''))
     if (!n.ok) return n
@@ -181,6 +211,28 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
   })
   await audit(uid, 'assets', project, { added: added.length })
   return { ok: true, value: { project, added } }
+}
+
+/** Müzik deposundaki açık parçayı projenin müzik izine ekler. Aynı parça ikinci kez eklenmez. */
+async function addTrackItem(uid: string, p: EditProject, trackId: unknown, now: number): Promise<StoreResult<EditProject>> {
+  const { listTracks } = await import('@/lib/reels/musicLibrary')
+  const t = typeof trackId === 'string' ? (await listTracks(true)).find((x) => x.id === trackId) : undefined
+  if (!t) return fail(404, 'track_not_found', 'Müzik bulunamadı')
+  if (!t.active) return fail(409, 'track_off', 'Parça müzik deposunda kapalı')
+  const asset: EditAsset = { id: newItemId(), kind: 'audio', source: 'library', url: t.url, name: cleanText(t.name, 80) || 'Müzik', durationMs: t.durationMs || null, posterUrl: null, addedAt: now }
+  const item = { id: newItemId(), kind: 'music' as const, assetId: asset.id, music: null, text: asset.name, startMs: 0, endMs: null, volume: Math.min(1, 0.25 * (t.volume || 1)), fade: true, ...(t.startMs ? { inMs: t.startMs } : {}) }
+  const ref = col().doc(p.id)
+  const r = await getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
+    const cur = withDefaults((await tx.get(ref)).data() as EditProject)
+    if (cur.assets.some((a) => a.url === t.url)) return fail(409, 'already_added', 'Bu müzik projede zaten var')
+    if (cur.audio.length >= MAX_AUDIO) return fail(409, 'too_many', `En fazla ${MAX_AUDIO} ses`)
+    if (cur.assets.length >= MAX_ASSETS) return fail(409, 'too_many', `En fazla ${MAX_ASSETS} medya`)
+    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], edit: serverRev(cur.edit, null), updatedAt: now }
+    tx.set(ref, next)
+    return { ok: true, value: next }
+  })
+  if (r.ok) await audit(uid, 'assets', r.value, { added: 1, trackId: t.id })
+  return r
 }
 
 /** Sunucunun daha önce denetleyip kaydettiği dosyalar (NaHaber MERCEK): yeniden indirilip ölçülmez, aynı adres iki kez eklenmez. */

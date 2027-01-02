@@ -9,6 +9,8 @@ import {
   Clock3, Languages, MapPin, MousePointer2, UserRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
+import { MobileAnalytics } from '@/components/admin/mobile/MobileAnalytics'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface TopPost { id: string; title: string; views: number; category?: string; slug?: string }
@@ -172,6 +174,12 @@ const OS_LABELS: Record<string, string> = {
 const OS_COLORS = ['bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-amber-500', 'bg-rose-500', 'bg-slate-400']
 
 export default function AnalyticsPage() {
+  const isMobile = useIsMobileAdminViewport()
+  if (isMobile === null) return null
+  return isMobile ? <MobileAnalytics /> : <DesktopAnalytics />
+}
+
+function DesktopAnalytics() {
   const [data, setData] = useState<DashData | null>(null)
   const [loading, setLoading] = useState(true)
   const [period, setPeriod] = useState<Period>('7d')

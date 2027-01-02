@@ -79,6 +79,9 @@ export async function POST(request: Request) {
   // KAYITLI: Kaydedilenler'deki hazır video olduğu gibi paylaşılır (render yok, müzik/imza/dil yok)
   const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli') ? body.style : resolveTemplateId(body.style)
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
+  // Tanınmayan biçim Reels'e, tanınmayan şablon «Otomatik»e çevrilip başka bir video üretilmesin
+  if (body.format != null && body.format !== 'reel' && body.format !== 'video_story' && !isCarousel(body.format)) return json({ error: 'Bu biçim video olarak hazırlanamaz', code: 'format_mismatch' }, 400)
+  if (typeof body.style === 'string' && body.style && body.style !== 'auto' && !style) return json({ error: 'Bu şablon video şablonu değil', code: 'template_mismatch' }, 400)
   if (isCarousel(body.format)) return carouselPost(auth.actor, body, newsId, accountId, signature, sigTag)
   // YENİDEN GÖNDER (28 Ara 2026): force → yayımlanmış hesap da hedef olabilir; defter kaydı force ile aşılır
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now(), { republish: body.force === true })

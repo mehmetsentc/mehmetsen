@@ -260,7 +260,7 @@ const DESC: Record<string, string> = {
   Karakterler: 'Özgün karakter ve sunucular',
   'Seslendirme stüdyosu': 'Ses kütüphanesi • Kategori kuralları • Telaffuz',
   'Kaydedilen Reels': 'Hazırlanan videolar; paylaşım durumu, yeniden paylaşım ve indirme',
-  'Üretim merkezi': 'Taslak ayrı • kuyruk ayrı • çıktı ayrı. Son 24 saatin işleri; sosyal medya yayını burada değildir.',
+  'Üretim merkezi': 'Son 24 saatin üretim ve paylaşım işleri',
   'Haber Yayın Planı': 'Planlanan haber ve paylaşımlar',
   Ayarlar: 'İçe aktarma ve üretim varsayılanları',
 }

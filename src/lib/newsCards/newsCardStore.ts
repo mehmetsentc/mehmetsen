@@ -8,9 +8,9 @@ import { Collections } from '@/lib/firebase/collections'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { socialLocationFromDoc } from '@/lib/social/socialSeo'
-import { NEWS_CARD_TEMPLATES, applyCardEdits, buildCardContent, contentProblem, suggestCardTemplate, type CardSignature, type NewsCardContent, type NewsCardInput, type NewsCardTemplate } from './newsCardModel'
+import { CARD_VERSION, NEWS_CARD_TEMPLATES, applyCardEdits, buildCardContent, contentProblem, isCardAspect, isNewsCardTemplate, suggestCardTemplate, type CardSignature, type NewsCardContent, type NewsCardInput, type NewsCardTemplate } from './newsCardModel'
 import { cardTemplateFit, isSeriousForCards, safeCardTemplate, type CardFitInput } from './newsCardFit'
-import type { CardAspect } from './newsCardRender'
+import type { CardAspect } from './newsCardDraw'
 import { isPublicSiteClosed } from '@/lib/siteMode'
 import { accountMarkMeta } from '@/lib/social/accountMarkRules'
 
@@ -44,8 +44,10 @@ export async function loadNewsForCards(newsId: string): Promise<NewsForCards | n
 
 /** Haberin kendi görselleri: kart görseli yalnız bunlardan biriyle değiştirilebilir. */
 export function newsOwnImages(d: Record<string, unknown>): string[] {
-  const list = Array.isArray(d.images) ? d.images : []
-  return [d.imageUrl, d.image, ...list].filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+  const url = (x: unknown) => (x && typeof x === 'object' ? (x as { url?: unknown }).url : x)
+  const all = [d.imageUrl, d.image, ...arr(d.images), d.coverImageUrl, d.thumbnail, ...arr(d.additionalImages).map(url)]
+  return [...new Set(all.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()))]
 }
 
 const fitInput = (n: NewsForCards): CardFitInput => ({ ...n.input, categoryId: n.categoryId, sensitivityLevel: n.sensitivityLevel })
@@ -77,38 +79,72 @@ export function cardsFor(n: NewsForCards, template: NewsCardTemplate | null, edi
 }
 
 export function cardsKeyOf(t: NewsCardTemplate, c: NewsCardContent, aspect: CardAspect, sig: CardSignature): string {
-  return createHash('sha1').update(JSON.stringify({ v: 1, t, c, aspect, sig, ...(sig.mode === 'nahaber' && isPublicSiteClosed() ? { hesap: 1 } : {}) })).digest('hex').slice(0, 20)
+  return createHash('sha1').update(JSON.stringify({ v: CARD_VERSION, t, c, aspect, sig, ...(sig.mode === 'nahaber' && isPublicSiteClosed() ? { hesap: 1 } : {}) })).digest('hex').slice(0, 20)
 }
 
 const nameOf = (newsId: string, key: string, i: number) => `news-cards/${newsId}/${key}-${i}.jpg`
 
-/** Kartları çizer ve yükler; aynı anahtarla hazırsa yeniden çizmez. */
-export async function renderNewsCardsAndStore(newsId: string, t: NewsCardTemplate, c: NewsCardContent, aspect: CardAspect, sig: CardSignature): Promise<{ key: string; urls: string[]; reused: boolean }> {
-  const key = cardsKeyOf(t, c, aspect, sig)
-  const bucket = getAdminStorage().bucket(BUCKET)
-  const [files] = await bucket.getFiles({ prefix: `news-cards/${newsId}/${key}-` }).catch(() => [[]] as [never[]])
-  if (files.length) {
-    const names = files.map((f) => f.name).sort((a, b) => Number(a.match(/-(\d+)\.jpg$/)?.[1] ?? 0) - Number(b.match(/-(\d+)\.jpg$/)?.[1] ?? 0))
-    return { key, urls: names.map(publicUrl), reused: true }
+/** Dosyanın kendisinden ölçülen bilgiler; Storage nesnesinin özel alanlarında durur (veritabanı değişmez). */
+export type CardMeta = { template: NewsCardTemplate; aspect: CardAspect; version: number; width: number; height: number; bytes: number[]; /** Karelerin sha256 özeti, sırayla */ digest: string; /** Alana sığmayıp kesilen yazı */ cut: string[] }
+export type StoredCardSet = { urls: string[]; meta: CardMeta | null }
+
+type FileLike = { name: string; metadata?: { metadata?: Record<string, unknown> | null; size?: string | number } }
+const frameOf = (name: string) => Number(name.match(/-(\d+)\.jpg$/)?.[1] ?? 0)
+
+/** Eski dosyalarda bu alanlar yoktur: null döner, kart yeniden hazırlanır. */
+export function cardMetaOf(files: FileLike[]): CardMeta | null {
+  const all = files.map((f) => f.metadata?.metadata ?? {})
+  const m = all[0]
+  if (!m || !isNewsCardTemplate(m.cardTemplate) || !isCardAspect(m.cardAspect) || all.some((x) => !x.cardDigest)) return null
+  let cut: unknown = []
+  try {
+    cut = JSON.parse(String(m.cardCut ?? '[]'))
+  } catch {
+    // okunamayan alan uyarı sayılmaz
   }
-  const { renderNewsCards } = await import('./newsCardRender')
-  const bufs = await renderNewsCards(t, c, { aspect, signature: sig })
+  return {
+    template: m.cardTemplate,
+    aspect: m.cardAspect,
+    version: Number(m.cardVersion) || 0,
+    width: Number(m.cardWidth) || 0,
+    height: Number(m.cardHeight) || 0,
+    bytes: files.map((f) => Number(f.metadata?.size) || 0),
+    digest: setDigest(all.map((x) => String(x.cardDigest))),
+    cut: Array.isArray(cut) ? cut.filter((x): x is string => typeof x === 'string') : [],
+  }
+}
+const setDigest = (each: string[]) => (each.length === 1 ? each[0]! : createHash('sha256').update(each.join('')).digest('hex'))
+
+/** Bu anahtarın hazır kartları ve ölçülmüş bilgileri; yoksa boş liste. */
+export async function storedCardSet(newsId: string, key: string): Promise<StoredCardSet> {
+  if (!/^[a-f0-9]{20}$/.test(key)) return { urls: [], meta: null }
+  const [found] = await getAdminStorage().bucket(BUCKET).getFiles({ prefix: `news-cards/${newsId}/${key}-` }).catch(() => [[]] as [never[]])
+  const files = [...(found as unknown as FileLike[])].sort((a, b) => frameOf(a.name) - frameOf(b.name))
+  return { urls: files.map((f) => publicUrl(f.name)), meta: files.length ? cardMetaOf(files) : null }
+}
+
+export type RenderedSet = { key: string; urls: string[]; reused: boolean; meta: CardMeta; /** Haberin görseli indirilemedi; kart görselsiz çizildi */ photoMissing: boolean }
+
+/** Kartları çizer ve yükler; aynı anahtarla hazırsa yeniden çizmez. */
+export async function renderNewsCardsAndStore(newsId: string, t: NewsCardTemplate, c: NewsCardContent, aspect: CardAspect, sig: CardSignature): Promise<RenderedSet> {
+  const wanted = cardsKeyOf(t, c, aspect, sig)
+  const ready = await storedCardSet(newsId, wanted)
+  if (ready.urls.length && ready.meta) return { key: wanted, urls: ready.urls, reused: true, meta: ready.meta, photoMissing: false }
+  const { renderNewsCardSet } = await import('./newsCardRender')
+  const { cards, photoMissing } = await renderNewsCardSet(t, c, { aspect, signature: sig })
+  // Görselsiz çizim, görselli kartın anahtarıyla saklanmaz: bir anlık indirme hatası kalıcı olmasın
+  const key = photoMissing ? cardsKeyOf(t, { ...c, imageUrl: null }, aspect, sig) : wanted
+  const bucket = getAdminStorage().bucket(BUCKET)
+  const cut = [...new Set(cards.flatMap((x) => x.boxes.filter((b) => b.cut).map((b) => b.text)))].slice(0, 4)
+  const each = cards.map((x) => createHash('sha256').update(x.jpeg).digest('hex'))
+  const { width, height } = cards[0]!
   const urls: string[] = []
-  for (let i = 0; i < bufs.length; i++) {
+  for (let i = 0; i < cards.length; i++) {
     const f = bucket.file(nameOf(newsId, key, i))
-    await f.save(bufs[i]!, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=604800', ...(sig.mode === 'nahaber' ? { metadata: accountMarkMeta('kart') } : {}) } })
+    const metadata = { ...(sig.mode === 'nahaber' ? accountMarkMeta('kart') : {}), cardTemplate: t, cardAspect: aspect, cardVersion: String(CARD_VERSION), cardWidth: String(width), cardHeight: String(height), cardDigest: each[i]!, cardCut: JSON.stringify(cut) }
+    await f.save(cards[i]!.jpeg, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=604800', metadata } })
     await f.makePublic().catch(() => undefined)
     urls.push(publicUrl(nameOf(newsId, key, i)))
   }
-  return { key, urls, reused: false }
-}
-
-/** Paylaşımdan önce: bu anahtarın kartları gerçekten var mı? */
-export async function storedCards(newsId: string, key: string): Promise<string[]> {
-  if (!/^[a-f0-9]{20}$/.test(key)) return []
-  const [files] = await getAdminStorage().bucket(BUCKET).getFiles({ prefix: `news-cards/${newsId}/${key}-` }).catch(() => [[]] as [never[]])
-  return files
-    .map((f) => f.name)
-    .sort((a, b) => Number(a.match(/-(\d+)\.jpg$/)?.[1] ?? 0) - Number(b.match(/-(\d+)\.jpg$/)?.[1] ?? 0))
-    .map(publicUrl)
+  return { key, urls, reused: false, photoMissing, meta: { template: t, aspect, version: CARD_VERSION, width, height, bytes: cards.map((x) => x.jpeg.length), digest: setDigest(each), cut } }
 }

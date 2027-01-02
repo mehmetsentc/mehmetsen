@@ -12,6 +12,7 @@ type Sample = NewsCardInput & { categoryId: string }
 
 /** Kimlikler uiOsFixtureApiMedia NEWS_ITEMS ile aynıdır; fx-news-009 hassas haber örneğidir. */
 const SAMPLES: Record<string, Sample> = {
+  'uios-fixture-1': { title: 'Belediye meclisinde ulaşım bütçesi ve yeni otobüs hatları için uzun süren görüşme tamamlandı', summary: 'Meclis, 1.200 durağı kapsayan ulaşım bütçesini 42 oyla kabul etti.', body: '<p>Meclis 1.200 durağı kapsayan bütçeyi kabul etti.</p><ul><li>Yeni hat: Sahil ile merkez arasında 18 durak olacak.</li><li>Ücret: Öğrenciler yüzde 50 indirimli binecek.</li><li>Başlangıç: Seferler mart ayında başlayacak.</li></ul><p>Toplam 350 milyon lira ayrıldı. Yüzde 50 indirim öğrencilere uygulanacak.</p>', categoryId: 'gundem', categoryLabel: 'Gündem', cityName: 'Ankara', source: 'Fikstür Ajans', imageUrl: '/reels/kartlar/dunya.jpg' },
   'fx-news-001': { title: 'Kordon yürüyüş yolu yenilenen haliyle bugün yeniden açıldı', summary: 'Yenilenen yürüyüş yolu sabah saatlerinde ziyaretçilere açıldı.', body: 'Çalışmalar üç ay sürdü. Yol boyunca yeni aydınlatma ve oturma alanları yapıldı.', categoryId: 'yerel-haber', categoryLabel: 'Yerel', cityName: 'Çanakkale' },
   'fx-news-003': { title: 'Fikstür Gücü SK deplasmanda 2-1 kazandı, seri dört maça çıktı', summary: 'Karşılaşma Fikstür Gücü 2-1 Örnekspor skoruyla tamamlandı.', body: 'Maç Fikstür Gücü 2-1 Örnekspor skoruyla bitti. Takım dördüncü galibiyetini aldı.', categoryId: 'spor', categoryLabel: 'Spor', cityName: 'İzmir' },
   'fx-news-007': { title: 'Hava sıcaklığı hafta sonu 5 derece düşecek, kuzey rüzgârı kuvvetleniyor', summary: 'Meteoroloji hafta sonu için sağanak ve rüzgâr uyarısı yaptı.', body: 'Sıcaklık 12 dereceye düşecek. Parçalı bulutlu hava bekleniyor.', categoryId: 'hava-durumu', categoryLabel: 'Hava durumu', cityName: 'Çanakkale' },
@@ -47,6 +48,9 @@ export const CARD_FIXTURE_ROUTES: FixtureRoute[] = [
           template,
           suggested,
           content,
+          contents: Object.fromEntries(NEWS_CARD_TEMPLATES.filter((t) => cardTemplateFit(t, fit).ok).map((t) => [t, buildCardContent(t, n)])),
+          images: n.imageUrl ? [n.imageUrl, '/reels/kartlar/egitim.jpg', '/reels/kartlar/asayis.jpg'] : ['/ai-studio/sunucu-1.jpg', '/reels/kartlar/tarim.jpg'],
+          caption: `${n.title}\n\n${n.summary}`,
           problem: contentProblem(template, content),
           blocked,
           sensitive: level >= 2,

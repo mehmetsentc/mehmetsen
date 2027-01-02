@@ -266,7 +266,7 @@ export function CardStudioV2(p: CardStudioCtl) {
                 return (
                   <li key={a.accountId} className="flex items-center gap-3 py-3">
                     <span className="min-w-0 flex-1"><span className="st-h3 block truncate">{a.displayName}</span><span className="st-meta block">{a.reason ?? (a.platform === 'instagram' ? 'Instagram' : 'Facebook')}</span></span>
-                    <Button size="sm" busy={s === 'busy'} disabled={!a.selectable || s === 'ok'} onClick={() => void k.share(a)}>{s === 'ok' ? 'Paylaşıldı' : s === 'err' ? 'Tekrar dene' : 'Paylaş'}</Button>
+                    <Button size="sm" busy={s === 'busy'} disabled={!a.selectable || s === 'ok' || s === 'unsure'} onClick={() => void k.share(a)}>{s === 'ok' ? 'Paylaşıldı' : s === 'unsure' ? 'Sonuç belirsiz' : s === 'err' ? 'Tekrar dene' : 'Paylaş'}</Button>
                   </li>
                 )
               })}

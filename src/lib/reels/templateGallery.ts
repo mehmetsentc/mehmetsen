@@ -121,6 +121,45 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
 ]
 
+/** Kaynağın tamamını kısaltmadan kullanan şablonlar: süre hikâye sınırını aşabilir */
+const FULL_LENGTH: readonly string[] = ['temiz_orijinal', 'orijinal_filigran']
+/** Şablon seçilen biçime ve haberin malzemesine uymuyorsa nedeni; uyuyorsa null. */
+export function videoTemplateProblem(format: 'reel' | 'video_story' | 'tiktok', item: Pick<GalleryItem, 'id' | 'needsVideo'>, videos: number): string | null {
+  if (format === 'video_story' && FULL_LENGTH.includes(item.id)) return 'Videoyu kısaltmadan kullanır; hikâye süresini aşabilir'
+  if (item.needsVideo && videos === 0) return 'Haberde video yok; bu şablon haberin kendi videosunu ister'
+  return null
+}
+
+/** Telefon galerisinin sekmeleri: tek satır; ilk dördü editörün en sık aradıkları. */
+export type PhoneGalleryTab = 'onerilen' | 'favori' | 'yerel' | 'spor' | Exclude<GalleryFilter, 'onerilen'>
+export const PHONE_GALLERY_TABS: Array<{ id: PhoneGalleryTab; label: string }> = [
+  { id: 'onerilen', label: 'Önerilen' },
+  { id: 'favori', label: 'Favoriler' },
+  { id: 'yerel', label: 'Yerel' },
+  { id: 'spor', label: 'Spor' },
+  { id: 'tumu', label: 'Tümü' },
+  { id: 'seslendirmeli', label: 'Seslendirmeli' },
+  { id: 'muzikli', label: 'Müzikli' },
+  { id: 'orijinal', label: 'Orijinal ses' },
+  { id: 'yazisiz', label: 'Yazısız' },
+]
+const LOCAL_DESIGNS: readonly CategoryDesignId[] = ['yerel', 'asayis', 'kaza', 'yangin', 'sel', 'vefat', 'meteoroloji', 'etkinlik', 'festival']
+const SPORT_DESIGNS: readonly CategoryDesignId[] = ['spor', 'futbol', 'mac_sonucu', 'toplu_sonuclar', 'puan_durumu', 'haftanin_maclari', 'mac_analizi', 'transfer', 'teknik_direktor', 'yorumcu']
+
+/** Arama yazılınca sekmeye bakılmaz: bütün şablonlarda aranır. Önerilenler ve favoriler verilen sırada gelir. */
+export function phoneGallery(items: GalleryItem[], tab: PhoneGalleryTab, s: { query: string; suggested: readonly GalleryId[]; favorites: readonly string[] }): GalleryItem[] {
+  if (s.query.trim()) return filterGallery(items, s.query, 'tumu')
+  const byId = new Map<string, GalleryItem>(items.map((it) => [it.id, it]))
+  const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)
+  if (tab === 'onerilen') return pick([...s.suggested, 'auto'].filter((id, i, a) => a.indexOf(id) === i))
+  if (tab === 'favori') return pick(s.favorites)
+  if (tab === 'yerel' || tab === 'spor') {
+    const set = tab === 'yerel' ? LOCAL_DESIGNS : SPORT_DESIGNS
+    return items.filter((it) => { const d = designOf(it.id); return !!d && set.includes(d) })
+  }
+  return filterGallery(items, '', tab)
+}
+
 /** Türkçe büyük/küçük harf ve şapka duyarsız karşılaştırma için sadeleştirme. */
 export function foldTr(s: string): string {
   return s

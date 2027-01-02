@@ -1,9 +1,13 @@
 'use client'
 
+import { M_CARD, M_PRIMARY, M_SECONDARY, MInfo } from '@/components/admin/mobile/mobileUi'
+import { MobilePlacePick, type Place } from '@/components/admin/mobile/MobilePlacePick'
+import { fuzzyMatchProvinceSlug } from '@/constants/cities'
+import { cn } from '@/lib/utils'
 import Link from 'next/link'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink, Layers, X } from 'lucide-react'
 import { RawTranslateBox } from './RawTranslateBox'
 import { EDITORIAL_STATUS_LABELS, crawlerStatusLabel, extractionMethodLabel, imageSourceLabel } from '@/services/crawler/editorial/labels'
 
@@ -59,18 +63,24 @@ export function RawArticleDrawer({
   busy,
   onClose,
   onManual,
+  onAiWrite,
 }: {
   article: ArticleDetail
   media: MediaRow[]
   busy?: boolean
   onClose: () => void
-  onManual: () => void
+  /** Telefonda seçilen kategori ve il taslağa taşınır; masaüstünde boş gelir */
+  onManual: (place?: Place) => void
+  /** Telefon: incelenen haber aynı ekrandan AI'ya verilir; uygun değilse gönderilmez */
+  onAiWrite?: () => void
 }) {
   const titleId = useId()
   const panelRef = useRef<HTMLElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
   const [mounted, setMounted] = useState(false)
+  const [place, setPlace] = useState<Place>(() => ({ categoryId: '', citySlug: article.city ? fuzzyMatchProvinceSlug(article.city) ?? '' : '' }))
+  const [placed, setPlaced] = useState(false)
 
   onCloseRef.current = onClose
 
@@ -132,18 +142,20 @@ export function RawArticleDrawer({
         aria-modal="true"
         aria-labelledby={titleId}
         data-drawer-panel="true"
-        className="absolute inset-y-0 right-0 flex h-full w-full max-w-xl flex-col bg-[rgb(var(--color-card))] shadow-2xl"
+        className="absolute inset-y-0 right-0 flex h-full w-full max-w-xl flex-col bg-[rgb(var(--color-card))] shadow-2xl max-lg:max-w-none max-lg:bg-[rgb(var(--color-bg))]"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="relative z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold leading-snug">
+        <div className="relative z-10 flex shrink-0 items-start justify-between gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 max-lg:min-h-14 max-lg:items-center max-lg:gap-1 max-lg:p-0 max-lg:pl-1 max-lg:pt-[env(safe-area-inset-top)]">
+          <button type="button" onClick={closeDrawer} aria-label="Geri" className="flex h-11 w-11 items-center justify-center lg:hidden"><ArrowLeft className="h-5 w-5" /></button>
+          <p className="min-w-0 flex-1 text-[17px] font-semibold lg:hidden">Ham haber kaynak incelemesi</p>
+          <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold leading-snug max-lg:sr-only">
             {article.title || '(başlıksız)'}
           </h2>
           <button
             ref={closeBtnRef}
             type="button"
-            className="relative z-20 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"
+            className="relative z-20 flex h-10 w-10 shrink-0 max-lg:hidden items-center justify-center rounded-lg text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"
             aria-label="Kapat"
             title="Kapat"
             data-drawer-close="true"
@@ -157,7 +169,43 @@ export function RawArticleDrawer({
             <span className="sr-only">Kapat</span>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5" data-drawer-content="true">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 lg:hidden">
+          {primary?.sourceUrl || article.mainImageUrl ? (
+            <figure className="relative overflow-hidden rounded-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={primary?.sourceUrl || article.mainImageUrl || ''} alt="" className="aspect-video w-full object-cover" />
+              <figcaption className="absolute inset-x-0 bottom-0 bg-black/70 px-3 py-1.5 text-[13px] text-white">Kaynak görüntüsü{extras.length ? ` · ${extras.length} ek görsel` : ''}</figcaption>
+            </figure>
+          ) : null}
+          <div>
+            <p className="text-[18px] font-semibold leading-snug">{article.title || '(başlıksız)'}</p>
+            <p className="mt-1 text-[13px] text-[rgb(var(--color-muted))]">{[article.city, article.district, fmtDate(article.publishedAt || article.fetchedAt)].filter(Boolean).join(' · ')}</p>
+          </div>
+          <MInfo title="Kaynak ve hak durumu" tone={article.qualityStatus === 'GOOD' ? 'info' : 'warn'}>
+            Kaynak: {article.sourceName}. {crawlerStatusLabel(article)}{article.wordCount != null ? `, ${article.wordCount} kelime` : ''}. Görselin yayın hakkı burada doğrulanmaz; kullanmadan önce kontrol et.
+          </MInfo>
+          <a href={sourceUrl} target="_blank" rel="noreferrer" className={cn(M_CARD, 'flex min-h-[60px] items-center gap-3 px-3 py-2.5')}>
+            <ExternalLink aria-hidden className="h-5 w-5 shrink-0 text-[rgb(var(--text-link))]" />
+            <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium">Kaynağı aç</span><span className="block text-[13px] text-[rgb(var(--color-muted))]">Orijinal sayfa ve yayın saati</span></span>
+            <ChevronRight aria-hidden className="h-4 w-4 text-[rgb(var(--color-muted))]" />
+          </a>
+          {published ? null : <MobilePlacePick title="Kategori / il" value={place} onChange={(p) => { setPlace(p); setPlaced(true) }} hint="«Kendim düzenle» bu seçimle açılır. «AI ile yaz» kategori ve ili metinden kendisi belirler; onay ekranında değiştirebilirsin." />}
+          {article.clusterId ? (
+            <Link href={`/admin/crawler/clusters/${article.clusterId}`} className={cn(M_CARD, 'flex min-h-[60px] items-center gap-3 px-3 py-2.5')}>
+              <Layers aria-hidden className="h-5 w-5 shrink-0 text-[rgb(var(--text-link))]" />
+              <span className="min-w-0 flex-1 text-[15px] font-medium">Aynı olay haberleri</span>
+              <ChevronRight aria-hidden className="h-4 w-4 text-[rgb(var(--color-muted))]" />
+            </Link>
+          ) : null}
+          <section className={cn(M_CARD, 'p-3')}>
+            <h3 className="text-[15px] font-semibold">Kaynak metni</h3>
+            <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed text-[rgb(var(--color-body))] [overflow-wrap:anywhere]">{article.articleBodyText || article.description || 'Kaynak metni alınamadı. Orijinal sayfadan kontrol et.'}</p>
+          </section>
+          <div className="mobile-touch"><RawTranslateBox key={`m-${article.id}`} articleId={article.id} /></div>
+          <p className="text-[13px] text-[rgb(var(--color-muted))]">Durum: {EDITORIAL_STATUS_LABELS[article.editorialStatus as keyof typeof EDITORIAL_STATUS_LABELS] || article.editorialStatus} · bize geldiği saat {fmtDate(article.fetchedAt)}</p>
+          {published && article.editorialNewsId ? <Link href={`/admin/news/${article.editorialNewsId}/edit`} className={cn(M_PRIMARY, 'w-full')}>Haberi aç</Link> : null}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 max-lg:hidden" data-drawer-content="true">
           {primary?.sourceUrl || article.mainImageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -232,7 +280,7 @@ export function RawArticleDrawer({
                 Haberi Aç
               </Link>
             ) : (
-              <button type="button" className="underline" disabled={busy} onClick={onManual}>
+              <button type="button" className="underline max-lg:hidden" disabled={busy} onClick={() => onManual()}>
                 {busy ? 'Açılıyor…' : 'Kendim yazayım'}
               </button>
             )}
@@ -246,6 +294,12 @@ export function RawArticleDrawer({
             ) : null}
           </div>
         </div>
+        {published ? null : (
+          <div className="flex gap-2 border-t border-[rgb(var(--color-border))] px-4 pt-3 lg:hidden" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+            <button type="button" disabled={busy} onClick={() => onManual(placed ? place : undefined)} className={cn(M_SECONDARY, !onAiWrite && 'flex-1')}>{busy ? 'Açılıyor…' : 'Kendim düzenle'}</button>
+            {onAiWrite ? <button type="button" disabled={busy} onClick={onAiWrite} className={cn(M_PRIMARY, 'min-w-0 flex-1')}>AI ile yaz</button> : null}
+          </div>
+        )}
       </aside>
     </div>,
     document.body

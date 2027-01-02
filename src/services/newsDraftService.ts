@@ -2,6 +2,7 @@
  * Server-side news draft → published news workflow (Admin SDK).
  * Used by admin API routes and publish-on-approve.
  */
+import { assertNotClaimed, claimApproval, type ApprovalClaim } from '@/lib/editorial/approvalClaim'
 import type { Firestore } from 'firebase-admin/firestore'
 import { Collections, getAdminFirestore } from '@/lib/firebase/admin'
 import { buildNewsSlug, isPlaceholderDraftSlug, needsPublicSlug } from '@/lib/newsSlug'
@@ -522,6 +523,14 @@ function draftSourceText(draft: NewsDraftDocument | NewsroomDraftFields): string
     .join('\n')
 }
 
+type ApprovalDraft = NewsDraftDocument & { approvalClaim?: ApprovalClaim }
+
+/** `seenAt`: editörün ekranda gördüğü `updatedAt`. O zamandan beri değişen taslak görülmeden onaylanmaz. */
+function assertDraftUnchanged(draft: NewsDraftDocument, seenAt?: number | null): void {
+  if (draft.draftStatus === 'approved') throw new Error('Draft already approved')
+  if (seenAt != null && Number(draft.updatedAt ?? 0) !== seenAt) throw new Error('draft_changed')
+}
+
 export const newsDraftService = {
   /**
    * Pipeline public write — requires explicit publication authority.
@@ -690,7 +699,7 @@ export const newsDraftService = {
   async approveDraft(
     draftId: string,
     actor: HumanPublicationActor,
-    options?: { mode?: 'individual' | 'bulk' }
+    options?: { mode?: 'individual' | 'bulk'; seenAt?: number | null }
   ): Promise<{ newsId: string; slug: string }> {
     if (!actor?.uid) {
       throw new Error(
@@ -707,9 +716,7 @@ export const newsDraftService = {
     }
 
     const storedDraft = draftSnap.data() as NewsDraftDocument
-    if (storedDraft.draftStatus === 'approved') {
-      throw new Error('Draft already approved')
-    }
+    assertDraftUnchanged(storedDraft, options?.seenAt)
 
     const ugc = isUgcDraft(storedDraft)
     if (ugc && options?.mode === 'bulk') {
@@ -718,6 +725,25 @@ export const newsDraftService = {
       )
     }
 
+    const claim = await claimApproval(db, draftRef, (cur) => assertDraftUnchanged(cur as unknown as NewsDraftDocument, options?.seenAt))
+    try {
+      return await this.publishClaimedDraft(draftId, storedDraft, claim.newsId, actor)
+    } catch (err) {
+      await claim.release()
+      throw err
+    }
+  },
+
+  /** approveDraft'ın yayın adımı: yalnız onay hakkını alan çağrı buraya gelir. */
+  async publishClaimedDraft(
+    draftId: string,
+    storedDraft: NewsDraftDocument,
+    newsId: string,
+    actor: HumanPublicationActor
+  ): Promise<{ newsId: string; slug: string }> {
+    const db = getAdminFirestore()
+    const draftRef = db.collection(Collections.NEWS_DRAFTS).doc(draftId)
+    const ugc = isUgcDraft(storedDraft)
     let draft = storedDraft
     if (ugc) {
       // Byline from the submitter's own profile only — never from draft fields.
@@ -785,12 +811,14 @@ export const newsDraftService = {
       ...draftToPublishedNews(draft, slug, now),
       ...publicationProvenanceFields(authz),
     }
-    const newsRef = await db.collection(Collections.NEWS).add(publishedDoc)
+    const newsRef = db.collection(Collections.NEWS).doc(newsId)
+    await newsRef.set(publishedDoc)
     await linkStoryDevelopments(db, newsRef.id, publishedDoc as Record<string, unknown>)
     await socialAutomationHook(newsRef.id, publishedDoc as Record<string, unknown>)
 
     await draftRef.update({
       draftStatus: 'approved',
+      approvalClaim: null,
       approvedNewsId: newsRef.id,
       approvedSlug: slug,
       approvedBy: authz.approvedBy,
@@ -804,16 +832,21 @@ export const newsDraftService = {
     return { newsId: newsRef.id, slug }
   },
 
-  async rejectDraft(draftId: string, reason?: string): Promise<void> {
+  async rejectDraft(draftId: string, reason?: string, seenAt?: number | null): Promise<void> {
     const db = getAdminFirestore()
     const draftRef = db.collection(Collections.NEWS_DRAFTS).doc(draftId)
-    const draftSnap = await draftRef.get()
-    if (!draftSnap.exists) throw new Error('Draft not found')
-
-    await draftRef.update({
-      draftStatus: 'rejected',
-      moderationNote: reason?.trim() || 'Admin tarafından reddedildi',
-      updatedAt: Date.now(),
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(draftRef)
+      if (!snap.exists) throw new Error('Draft not found')
+      const cur = snap.data() as ApprovalDraft
+      // Yayımlanan (ya da şu an yayımlanan) haberin taslağı «reddedildi» yazılmaz: haber yayında kalırdı.
+      assertDraftUnchanged(cur, seenAt)
+      assertNotClaimed(cur.approvalClaim)
+      tx.update(draftRef, {
+        draftStatus: 'rejected',
+        moderationNote: reason?.trim() || 'Admin tarafından reddedildi',
+        updatedAt: Date.now(),
+      })
     })
   },
 

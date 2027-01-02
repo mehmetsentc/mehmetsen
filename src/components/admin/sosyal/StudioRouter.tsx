@@ -130,11 +130,25 @@ function Body({ screen }: { screen: Exclude<Route, { screen: 'not_found' }>['scr
 
 // ── Bölümlü ekranlar: eski panellerin işlevi yeni ekranın içinde (bileşen aynı, uç aynı, yetki aynı) ──
 
+/** Telefonda yorum ve mesajlar tek sekme satırındadır; üçüncü seçenek o ekranın kendi aracıdır. */
+function PhoneInboxTabs({ on, tool, toolOn, setTool }: { on: 'yorumlar' | 'mesajlar'; tool: string; toolOn: boolean; setTool: (v: boolean) => void }) {
+  const tab = (active: boolean) => cn('inline-flex min-h-11 shrink-0 items-center rounded-xl px-4 text-[14px]', active ? 'bg-[rgb(var(--color-brand))] font-semibold text-white' : 'bg-[rgb(var(--color-surface))]', focus)
+  const main = (id: typeof on, label: string, href: string) => (id === on ? <button type="button" aria-pressed={!toolOn} onClick={() => setTool(false)} className={tab(!toolOn)}>{label}</button> : <Link href={href} className={tab(false)}>{label}</Link>)
+  return (
+    <div role="group" aria-label="Gelen kutusu" className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-3 lg:hidden">
+      {main('yorumlar', 'Yorumlar', `${BASE}/yorumlar`)}
+      {main('mesajlar', 'Mesajlar', `${BASE}/gelen-kutusu`)}
+      <button type="button" aria-pressed={toolOn} onClick={() => setTool(true)} className={tab(toolOn)}>{tool}</button>
+    </div>
+  )
+}
+
 function InboxScreen() {
   const [s, setS] = useSection(['mesajlar', 'otomatik-cevap'] as const, 'mesajlar')
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <SectionBar value={s} onChange={setS} options={[{ id: 'mesajlar', label: 'Mesajlar' }, { id: 'otomatik-cevap', label: 'Otomatik cevap ve taslaklar' }]} />
+      <PhoneInboxTabs on="mesajlar" tool="Otomatik cevap" toolOn={s === 'otomatik-cevap'} setTool={(v) => setS(v ? 'otomatik-cevap' : 'mesajlar')} />
+      <div className="max-lg:hidden"><SectionBar value={s} onChange={setS} options={[{ id: 'mesajlar', label: 'Mesajlar' }, { id: 'otomatik-cevap', label: 'Otomatik cevap ve taslaklar' }]} /></div>
       {s === 'mesajlar' ? (
         <div className="mt-3 flex min-h-0 min-w-0 flex-1 flex-col border-t border-[rgb(var(--color-border))]">
           <InboxView />
@@ -154,7 +168,8 @@ function CommentsScreen() {
   const [s, setS] = useSection(['yorumlar', 'toplu-onay'] as const, 'yorumlar')
   return (
     <div>
-      <SectionBar value={s} onChange={setS} options={[{ id: 'yorumlar', label: 'Yorumlar' }, { id: 'toplu-onay', label: 'Toplu onay' }]} />
+      <PhoneInboxTabs on="yorumlar" tool="Toplu onay" toolOn={s === 'toplu-onay'} setTool={(v) => setS(v ? 'toplu-onay' : 'yorumlar')} />
+      <div className="max-lg:hidden"><SectionBar value={s} onChange={setS} options={[{ id: 'yorumlar', label: 'Yorumlar' }, { id: 'toplu-onay', label: 'Toplu onay' }]} /></div>
       {s === 'yorumlar' ? (
         <CommentsView />
       ) : (

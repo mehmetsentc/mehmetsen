@@ -12,6 +12,8 @@ import {
 import { cn } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
+import { MobileAiNews } from '@/components/admin/mobile/MobileAiNews'
 
 type AiMode = 'create' | 'rewrite' | 'seo' | 'tags' | 'headline' | 'trends'
 
@@ -81,6 +83,12 @@ function ResultBlock({ label, value }: { label: string; value: string }) {
 }
 
 export default function AiNewsAssistantPage() {
+  const isMobile = useIsMobileAdminViewport()
+  if (isMobile === null) return null
+  return isMobile ? <MobileAiNews /> : <AiNewsAssistant />
+}
+
+function AiNewsAssistant() {
   const { user } = useAuth()
   const [mode, setMode] = useState<AiMode>('create')
   const [input, setInput] = useState('')

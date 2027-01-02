@@ -119,6 +119,13 @@ function suggestLockOf(v: unknown): AdminNewsItem['suggestLock'] {
   return { category: !!o.category, geo: !!o.geo }
 }
 
+/** Sunucunun hata kodu korunur: ekran, çakışmayı (409) sıradan hatadan ayırt edebilsin. */
+export class AdminActionError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) {
+    super(message)
+  }
+}
+
 async function adminFetch(path: string, method: 'POST' | 'DELETE', body?: object): Promise<void> {
   const user = auth.currentUser
   if (!user) throw new Error('Giriş gerekli')
@@ -132,8 +139,8 @@ async function adminFetch(path: string, method: 'POST' | 'DELETE', body?: object
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new Error(data.error ?? 'İşlem başarısız')
+    const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
+    throw new AdminActionError(data.error ?? 'İşlem başarısız', res.status, data.code ?? null)
   }
 }
 
@@ -673,13 +680,14 @@ export const adminNewsService = {
     return draftDocToPost(draftSnap.id, draftSnap.data() as NewsDocument)
   },
 
-  async approve(id: string, source: AdminNewsSource = 'news'): Promise<void> {
+  /** `seenAt`: ekranda görülen taslağın `updatedAt` değeri; taslak o zamandan beri değiştiyse sunucu 409 verir. */
+  async approve(id: string, source: AdminNewsSource = 'news', seenAt?: number | null): Promise<void> {
     if (source === 'newsQueue') {
       await adminFetch(`/api/admin/news-queue/${id}/approve`, 'POST')
       return
     }
     if (source === 'newsDrafts') {
-      await adminFetch(`/api/admin/news-drafts/${id}/approve`, 'POST')
+      await adminFetch(`/api/admin/news-drafts/${id}/approve`, 'POST', seenAt == null ? undefined : { seenAt })
       return
     }
 
@@ -689,13 +697,13 @@ export const adminNewsService = {
     await adminFetch(`/api/admin/news/${id}/approve`, 'POST')
   },
 
-  async reject(id: string, source: AdminNewsSource = 'news', reason?: string): Promise<void> {
+  async reject(id: string, source: AdminNewsSource = 'news', reason?: string, seenAt?: number | null): Promise<void> {
     if (source === 'newsQueue') {
       await adminFetch(`/api/admin/news-queue/${id}/reject`, 'POST', { reason })
       return
     }
     if (source === 'newsDrafts') {
-      await adminFetch(`/api/admin/news-drafts/${id}/reject`, 'POST', { reason })
+      await adminFetch(`/api/admin/news-drafts/${id}/reject`, 'POST', { reason, ...(seenAt == null ? {} : { seenAt }) })
       return
     }
 

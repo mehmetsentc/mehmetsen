@@ -1,4 +1,5 @@
 import 'server-only'
+import { SAFE } from './safeZone'
 import { fullStoryCta } from '@/lib/siteMode'
 
 /**
@@ -48,13 +49,7 @@ export const FONT_ANTON = 'NaHaberAnton'
 export const FONT_CASLON = 'NaHaberCaslon'
 export const FONT_CASLON_B = 'NaHaberCaslonB'
 export const FONT_SERIF = 'NaHaberSerif'
-/**
- * Instagram / Facebook safe zones (1080×1920). Tall phones fill the screen, cropping
- * ~55px per side; the status bar + back/camera icons cover the top ~240px; the
- * username, caption and audio row cover the bottom ~400px; the like/comment/share
- * column covers x > ~920 from y ≈ 1250 down. Everything that must be read sits inside.
- */
-export const SAFE = { x: 84, top: 244, bottom: 1500, right: 176 } as const
+export { SAFE }
 export const TICKER_Y = 1520
 export const TICKER_H = 88
 

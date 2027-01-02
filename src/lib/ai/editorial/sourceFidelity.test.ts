@@ -6,7 +6,7 @@ vi.mock('./editorPastNews', () => ({ fetchEditorPastNews: vi.fn(async () => []),
 import { buildEditorPrompt } from './promptBuilder'
 import { getActivePrompt } from './aiEditorService'
 import { NEWS_PRESENTATION_RULES, stripEditorialSection } from './newsPresentation'
-import { sourceLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+import { rewriteLengthRule, sourceLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
 
 const OLD_CARD = 'SES KARTI: x\nBu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Sondaki değerlendirme bölümünde görünür.\nKARAKTER: y'
 
@@ -55,5 +55,23 @@ describe('editör değerlendirmesi bölümünü silme', () => {
     for (const t of [haber, `${haber}\n\n## Bakanın Değerlendirmesi\n\nBakan konuştu.`, `${haber}\n\n## Zeydan'ın Açıklaması\n\nSöz.`, '## Sonuç\n\nTek bölüm.']) {
       expect(stripEditorialSection(t)).toBe(t)
     }
+  })
+})
+
+describe('rewriteLengthRule', () => {
+  const src = Array.from({ length: 200 }, () => 'kelime').join(' ')
+  it('istek yoksa ya da mod yeniden yazım değilse kaynak kuralı aynen kalır', () => {
+    expect(rewriteLengthRule('rewrite', undefined, src)).toBe(sourceLengthRule(src))
+    expect(rewriteLengthRule('publish-ready', 'kisalt', src)).toBe(sourceLengthRule(src))
+  })
+  it('kısalt: üst sınır kaynağın %60ı, uzatan kural yok', () => {
+    const r = rewriteLengthRule('rewrite', 'kisalt', src)
+    expect(r).toContain('en çok 120 kelime')
+    expect(r).not.toContain('ara başlık')
+  })
+  it('daha açık: uzunluk kuralı kalır, anlatım isteği eklenir', () => {
+    const r = rewriteLengthRule('rewrite', 'sade', src)
+    expect(r.startsWith(sourceLengthRule(src))).toBe(true)
+    expect(r).toContain('daha açık yaz')
   })
 })

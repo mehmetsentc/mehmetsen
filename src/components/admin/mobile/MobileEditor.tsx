@@ -13,58 +13,26 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Loader2, MapPin, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Loader2, MapPin, MoreHorizontal, Sparkles } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { storageService } from '@/services/storageService'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { getMobileCategoryLabel } from '@/lib/mobileAdminCategory'
-import { filterProvincesByQuery, getCityCategoryName, getDistrictsForProvince } from '@/constants/cities'
-import { bodyToBlocks, isPlainParagraphBody } from '@/lib/mobileAdminRules'
+import { filterProvincesByQuery, getCityCategoryName, getDistrictsForProvince, isTurkishProvinceSlug } from '@/constants/cities'
+import { bodyToBlocks, imageProblem, isPlainParagraphBody } from '@/lib/mobileAdminRules'
 import type { ArticleBlock } from '@/lib/articleBlocks'
 import type { Post } from '@/types/post'
 import { cn } from '@/lib/utils'
 import { MobileCategorySheet } from './MobileCategorySheet'
+import { emptyDraft, hasContent, readDraft, sourceUrlProblem, writeDraft, type Draft } from './editorDraft'
+import { M_PRIMARY, M_SECONDARY, MSheet } from './mobileUi'
 
-const DRAFT_KEY = 'nh:mobile-editor-draft:v1'
 const TITLE_MAX = 70
-const STEPS = ['Fotoğraf ve başlık', 'Metin', 'Yayın'] as const
-
-type Draft = {
-  title: string
-  spot: string
-  body: string
-  imageUrl: string
-  categoryId: string
-  isBreaking: boolean
-  citySlug: string
-  districtSlug: string
-}
-
-function emptyDraft(breaking: boolean): Draft {
-  return { title: '', spot: '', body: '', imageUrl: '', categoryId: 'gundem', isBreaking: breaking, citySlug: '', districtSlug: '' }
-}
 
 function initialBody(post: { bodyBlocks?: ArticleBlock[]; content?: string }): string {
   const blocks = post.bodyBlocks ?? []
   if (blocks.length) return blocks.map((b) => (b.type === 'paragraph' ? b.text : '')).filter(Boolean).join('\n\n')
   return (post.content ?? '').replace(/<\/p>\s*<p[^>]*>/gi, '\n\n').replace(/<[^>]+>/g, '').trim()
-}
-
-function readDraft(): Draft | null {
-  try {
-    const raw = window.localStorage.getItem(DRAFT_KEY)
-    return raw ? (JSON.parse(raw) as Draft) : null
-  } catch {
-    return null
-  }
-}
-function writeDraft(d: Draft | null) {
-  try {
-    if (d) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(d))
-    else window.localStorage.removeItem(DRAFT_KEY)
-  } catch {
-    // private mode: no autosave
-  }
 }
 
 function newRequestId(): string {
@@ -74,6 +42,9 @@ function newRequestId(): string {
     return `m-${Date.now()}-${Math.random().toString(36).slice(2)}`
   }
 }
+
+const LABEL = 'text-[13px] font-medium text-[rgb(var(--color-muted))]'
+const FIELD = 'mt-1.5 w-full rounded-[10px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[16px] text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30'
 
 export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'create' | 'edit'; post?: Post | null; breakingDefault?: boolean }) {
   const router = useRouter()
@@ -125,8 +96,11 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
 
   const [d, setD] = useState<Draft>(original)
   const [restored, setRestored] = useState(false)
-  const [step, setStep] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [savedAt, setSavedAt] = useState<'yaziliyor' | 'kayitli' | 'kapali' | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [uploadPct, setUploadPct] = useState(0)
+  const [failedImage, setFailedImage] = useState<File | null>(null)
   const [busy, setBusy] = useState<null | 'draft' | 'pending' | 'published' | 'save'>(null)
   const [error, setError] = useState<string | null>(null)
   const [catOpen, setCatOpen] = useState(false)
@@ -137,14 +111,28 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
   useEffect(() => {
     if (mode !== 'create') return
     const saved = readDraft()
-    if (saved && (saved.title || saved.body || saved.spot)) {
+    if (saved && hasContent(saved)) {
       setD({ ...emptyDraft(breakingDefault), ...saved })
       setRestored(true)
     }
+    if (new URLSearchParams(window.location.search).get('kaynak')) window.setTimeout(() => document.getElementById('haber-kaynak')?.focus(), 300)
   }, [mode, breakingDefault])
+  // Ham haber incelemesinde seçilen kategori ve il: alanlar dolu gelir, kaydedince habere yazılır
+  useEffect(() => {
+    if (mode !== 'edit') return
+    const q = new URLSearchParams(window.location.search)
+    const cat = q.get('kategori')
+    const il = q.get('il')
+    if (!cat && il === null) return
+    setD((cur) => ({ ...cur, ...(cat ? { categoryId: cat } : {}), ...(il !== null && (!il || isTurkishProvinceSlug(il)) && il !== cur.citySlug ? { citySlug: il, districtSlug: '' } : {}) }))
+  }, [mode])
   useEffect(() => {
     if (mode !== 'create') return
-    const id = window.setTimeout(() => writeDraft(d.title || d.body || d.spot || d.imageUrl ? d : null), 400)
+    if (hasContent(d)) setSavedAt('yaziliyor')
+    const id = window.setTimeout(() => {
+      const ok = writeDraft(hasContent(d) ? d : null)
+      setSavedAt(hasContent(d) ? (ok ? 'kayitli' : 'kapali') : null)
+    }, 400)
     return () => window.clearTimeout(id)
   }, [d, mode])
 
@@ -164,13 +152,18 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
 
   async function onPickImage(file: File | null) {
     if (!file || !user) return
+    const bad = imageProblem(file)
+    setFailedImage(null)
+    if (bad) return setError(bad)
     setUploading(true)
+    setUploadPct(0)
     setError(null)
     try {
-      const url = await storageService.uploadPostImage(file, user.uid, `mobile-${Date.now()}`)
+      const url = await storageService.uploadPostImage(file, user.uid, `mobile-${Date.now()}`, setUploadPct)
       set('imageUrl', url)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Görsel yüklenemedi')
+    } catch {
+      // Dosya elde tutulur: bağlantı gelince yeniden seçmeden denenir
+      setFailedImage(file)
     } finally {
       setUploading(false)
     }
@@ -188,8 +181,13 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
 
   async function submit(action: 'draft' | 'pending' | 'published' | 'save') {
     if (!d.title.trim()) {
-      setStep(0)
       setError('Başlık gerekli')
+      document.getElementById('haber-baslik')?.focus()
+      return
+    }
+    const badSource = mode === 'create' ? sourceUrlProblem(d.sourceUrl) : null
+    if (badSource) {
+      setError(badSource)
       return
     }
     if (action === 'published' && !canPublish) {
@@ -223,6 +221,10 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
             isBreaking: d.isBreaking,
             thumbnail: d.imageUrl || undefined,
             ...geoFields(d),
+            ...(d.sourceUrl?.trim() ? { sourceUrl: d.sourceUrl.trim() } : {}),
+            ...(d.sourceLabel?.trim() ? { sourceLabel: d.sourceLabel.trim() } : {}),
+            ...(d.socialCaption?.trim() ? { socialCaption: d.socialCaption.trim() } : {}),
+            ...(d.socialStorySummary?.trim() ? { socialStorySummary: d.socialStorySummary.trim() } : {}),
             createRequestId: requestId.current,
           }),
         })
@@ -262,7 +264,6 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
   const titleLen = d.title.trim().length
   const titleHint =
     titleLen === 0 ? null : titleLen > TITLE_MAX ? 'Uzun — görselde sığmayabilir, 70 karakterin altında tutun' : titleLen < 25 ? 'Biraz kısa — haberi tam anlatıyor mu?' : null
-  const canNext = step === 0 ? titleLen > 0 : true
   const fullHref = mode === 'edit' && post ? `/admin/news/${post.id}/edit?full=1` : `/admin/news/create?full=1`
 
   return (
@@ -271,42 +272,16 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
         className="sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]"
         style={{ paddingTop: 'max(0.25rem, env(safe-area-inset-top))' }}
       >
-        <div className="flex items-center gap-1 px-2 py-1.5">
-          <button
-            type="button"
-            onClick={() => (step > 0 ? setStep(step - 1) : router.back())}
-            className="flex h-11 w-11 items-center justify-center rounded-xl"
-            aria-label={step > 0 ? 'Önceki adım' : 'Kapat'}
-          >
-            {step > 0 ? <ArrowLeft className="h-5 w-5" /> : <X className="h-5 w-5" />}
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-[rgb(var(--color-text))]">
-              {mode === 'edit' ? 'Haberi düzenle' : d.isBreaking ? 'Son dakika' : 'Yeni haber'}
-            </p>
-            <p className="text-[11px] text-[rgb(var(--color-muted))]">
-              Adım {step + 1}/3 · {STEPS[step]}
-            </p>
-          </div>
-          <Link href={fullHref} className="rounded-lg px-2 py-2 text-[11px] font-semibold text-[rgb(var(--color-muted))]">
-            Tam editör
-          </Link>
-        </div>
-        <div className="flex gap-1 px-3 pb-2">
-          {STEPS.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Adım ${i + 1}`}
-              onClick={() => (i <= step || titleLen > 0 ? setStep(i) : null)}
-              className={cn('h-1.5 flex-1 rounded-full', i <= step ? 'bg-[rgb(var(--color-brand))]' : 'bg-[rgb(var(--color-border))]')}
-            />
-          ))}
+        <div className="flex h-14 items-center gap-1 px-1">
+          <button type="button" onClick={() => router.back()} className="flex h-11 w-11 items-center justify-center rounded-[10px]" aria-label="Geri"><ArrowLeft className="h-5 w-5" /></button>
+          <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold text-[rgb(var(--color-text))]">{mode === 'edit' ? 'Haberi düzenle' : d.isBreaking ? 'Son dakika haberi' : 'Manuel haber editörü'}</h1>
+          <button type="button" onClick={() => setMenuOpen(true)} className="flex h-11 w-11 items-center justify-center rounded-[10px]" aria-label="Diğer işlemler"><MoreHorizontal className="h-5 w-5" /></button>
         </div>
       </header>
 
-      <div className="flex-1 space-y-4 px-4 py-4 pb-40">
-        {restored && step === 0 ? (
+      <div className="flex-1 space-y-4 px-4 py-4 pb-44">
+        {mode === 'create' && savedAt ? <p role="status" className={cn('text-[13px] font-medium', savedAt === 'kayitli' ? 'text-emerald-700 dark:text-[#39B98A]' : 'text-[rgb(var(--color-muted))]')}>{savedAt === 'yaziliyor' ? 'Taslak kaydediliyor' : savedAt === 'kayitli' ? 'Taslak bu telefonda kayıtlı' : 'Bu tarayıcı otomatik kayda izin vermiyor'}</p> : null}
+        {restored ? (
           <div className="flex items-center justify-between rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
             <span>Gönderilmemiş taslağınız geri yüklendi.</span>
             <button
@@ -323,9 +298,62 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
           </div>
         ) : null}
 
-        {step === 0 ? (
-          <>
-            <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+            <label className="block">
+              <span className="text-[13px] font-medium text-[rgb(var(--color-muted))]">Başlık</span>
+              <textarea
+                id="haber-baslik"
+                value={d.title}
+                onChange={(e) => set('title', e.target.value)}
+                rows={2}
+                placeholder="Haberi doğru ve net anlatan başlık…"
+                className="mt-1.5 w-full resize-none rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[18px] font-semibold leading-snug text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
+              />
+              <span className="mt-1 flex justify-between gap-2 text-[11px]">
+                <span className={titleLen > TITLE_MAX ? 'text-red-600' : 'text-amber-700 dark:text-[#EDB64F]'}>{titleHint}</span>
+                <span className={cn('shrink-0', titleLen > TITLE_MAX ? 'font-bold text-red-600' : 'text-[rgb(var(--color-muted))]')}>
+                  {titleLen} / {TITLE_MAX}
+                </span>
+              </span>
+            </label>
+            <label className="block">
+              <span className="text-[13px] font-medium text-[rgb(var(--color-muted))]">Spot / kısa açıklama</span>
+              <textarea
+                value={d.spot}
+                onChange={(e) => set('spot', e.target.value)}
+                rows={3}
+                placeholder="Kısa olay özeti"
+                className="mt-1.5 w-full resize-none rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[16px] leading-relaxed text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[13px] font-medium text-[rgb(var(--color-muted))]">Olay bilgileri / metin</span>
+              {bodyLocked && mode === 'edit' && !stored ? (
+                <p className="mt-1.5 flex items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] p-4 text-sm text-[rgb(var(--color-muted))]">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Metin yükleniyor…
+                </p>
+              ) : bodyLocked ? (
+                <div className="mt-1.5 rounded-xl border border-dashed border-[rgb(var(--color-border))] p-4 text-sm text-[rgb(var(--color-muted))]">
+                  Bu haberin metninde görsel, ara başlık veya liste var; telefonda değiştirilirse bunlar kaybolur.{' '}
+                  <Link href={fullHref} className="font-semibold text-[rgb(var(--color-brand))] underline">
+                    Metni tam editörde düzenle
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <textarea
+                    value={d.body}
+                    onChange={(e) => set('body', e.target.value)}
+                    rows={8}
+                    placeholder={'Ne oldu? Nerede? Ne zaman? Paragraflar arasında bir satır boşluk bırak.'}
+                    className="mt-1.5 w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[16px] leading-relaxed text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
+                  />
+                  <span className="mt-1 block text-right text-[11px] text-[rgb(var(--color-muted))]">
+                    {bodyToBlocks(d.body).length} paragraf · {d.body.trim() ? d.body.trim().split(/\s+/).length : 0} kelime
+                  </span>
+                </>
+              )}
+            </label>
+            <div className="overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
               {d.imageUrl ? (
                 <div className="relative">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -343,109 +371,50 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
                   <label className="flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-surface))] text-sm font-semibold text-[rgb(var(--color-text))]">
                     <Camera className="h-5 w-5" />
                     Fotoğraf çek
-                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void onPickImage(e.target.files?.[0] ?? null)} />
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void onPickImage(f) }} />
                   </label>
                   <label className="flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-surface))] text-sm font-semibold text-[rgb(var(--color-text))]">
                     <ImagePlus className="h-5 w-5" />
                     Galeriden seç
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => void onPickImage(e.target.files?.[0] ?? null)} />
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; void onPickImage(f) }} />
                   </label>
                 </div>
               )}
               {uploading ? (
-                <p className="flex items-center justify-center gap-2 pb-3 text-xs text-[rgb(var(--color-muted))]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Fotoğraf yükleniyor…
+                <p role="status" className="flex items-center justify-center gap-2 pb-3 text-[14px] text-[rgb(var(--color-muted))]">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Fotoğraf yükleniyor, %{Math.round(uploadPct)}
                 </p>
+              ) : failedImage ? (
+                <div role="alert" className="flex items-center gap-3 px-3 pb-3 text-[14px]">
+                  <span className="min-w-0 flex-1 break-words">{failedImage.name} yüklenemedi. Yazdıkların duruyor.</span>
+                  <button type="button" onClick={() => void onPickImage(failedImage)} className="min-h-11 shrink-0 rounded-[10px] bg-[rgb(var(--color-surface))] px-3 font-semibold">Yeniden dene</button>
+                </div>
               ) : null}
             </div>
             {!d.imageUrl && !uploading ? (
               <p className="text-[11px] text-[rgb(var(--color-muted))]">Fotoğrafsız haber sosyal medyada görselle paylaşılamaz; marka arka planı kullanılır.</p>
             ) : null}
 
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Başlık</span>
-              <textarea
-                value={d.title}
-                onChange={(e) => set('title', e.target.value)}
-                rows={3}
-                placeholder="Haberi doğru ve net anlatan başlık…"
-                className="mt-1.5 w-full resize-none rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[1.3rem] font-bold leading-snug text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
-              />
-              <span className="mt-1 flex justify-between gap-2 text-[11px]">
-                <span className={titleLen > TITLE_MAX ? 'text-red-600' : 'text-amber-700 dark:text-amber-300'}>{titleHint}</span>
-                <span className={cn('shrink-0', titleLen > TITLE_MAX ? 'font-bold text-red-600' : 'text-[rgb(var(--color-muted))]')}>
-                  {titleLen} / {TITLE_MAX}
-                </span>
-              </span>
-            </label>
-          </>
-        ) : null}
-
-        {step === 1 ? (
-          <>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Spot</span>
-              <textarea
-                value={d.spot}
-                onChange={(e) => set('spot', e.target.value)}
-                rows={3}
-                placeholder="Haberin özü, 1–2 cümle…"
-                className="mt-1.5 w-full resize-none rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[15px] leading-relaxed text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber metni</span>
-              {bodyLocked && mode === 'edit' && !stored ? (
-                <p className="mt-1.5 flex items-center gap-2 rounded-2xl border border-[rgb(var(--color-border))] p-4 text-sm text-[rgb(var(--color-muted))]">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Metin yükleniyor…
-                </p>
-              ) : bodyLocked ? (
-                <div className="mt-1.5 rounded-2xl border border-dashed border-[rgb(var(--color-border))] p-4 text-sm text-[rgb(var(--color-muted))]">
-                  Bu haberin metninde görsel, ara başlık veya liste var; telefonda değiştirilirse bunlar kaybolur.{' '}
-                  <Link href={fullHref} className="font-semibold text-[rgb(var(--color-brand))] underline">
-                    Metni tam editörde düzenle
-                  </Link>
-                </div>
-              ) : (
-                <>
-                  <textarea
-                    value={d.body}
-                    onChange={(e) => set('body', e.target.value)}
-                    rows={12}
-                    placeholder={'Haberin metni. Paragraflar arasında bir satır boşluk bırakın.'}
-                    className="mt-1.5 w-full rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-3 text-[15px] leading-relaxed text-[rgb(var(--color-text))] outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/30"
-                  />
-                  <span className="mt-1 block text-right text-[11px] text-[rgb(var(--color-muted))]">
-                    {bodyToBlocks(d.body).length} paragraf · {d.body.trim() ? d.body.trim().split(/\s+/).length : 0} kelime
-                  </span>
-                </>
-              )}
-            </label>
-          </>
-        ) : null}
-
-        {step === 2 ? (
-          <>
             <button
               type="button"
               onClick={() => setCatOpen(true)}
-              className="flex min-h-14 w-full items-center justify-between rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 text-left"
+              className="flex min-h-14 w-full items-center justify-between rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 text-left"
             >
               <span>
-                <span className="block text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">Kategori</span>
+                <span className="block text-[13px] font-medium text-[rgb(var(--color-muted))]">Kategori</span>
                 <span className="text-sm font-semibold text-[rgb(var(--color-text))]">{getMobileCategoryLabel(d.categoryId) || 'Kategori seç'}</span>
               </span>
               <ChevronRight className="h-4 w-4 text-[rgb(var(--color-muted))]" />
             </button>
 
-            <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">
+            <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
+              <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-[rgb(var(--color-muted))]">
                 <MapPin className="h-3.5 w-3.5" /> Şehir / ilçe (yerel haber)
               </p>
               {d.citySlug ? (
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-[rgb(var(--color-text))]">{getCityCategoryName(d.citySlug)}</span>
-                  <button type="button" className="text-xs font-semibold text-[rgb(var(--color-brand))]" onClick={() => setD((c) => ({ ...c, citySlug: '', districtSlug: '' }))}>
+                  <button type="button" className="min-h-11 px-2 text-[14px] font-semibold text-[rgb(var(--text-link))]" onClick={() => setD((c) => ({ ...c, citySlug: '', districtSlug: '' }))}>
                     Kaldır
                   </button>
                 </div>
@@ -492,9 +461,24 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
               ) : null}
             </div>
 
+            {mode === 'create' ? (
+              <section className="space-y-3">
+                <label className="block">
+                  <span className={LABEL}>Kaynak bağlantısı</span>
+                  <input id="haber-kaynak" type="url" inputMode="url" value={d.sourceUrl ?? ''} onChange={(e) => set('sourceUrl', e.target.value)} placeholder="https://" className={cn(FIELD, 'h-12')} />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Kaynak notu</span>
+                  <input value={d.sourceLabel ?? ''} onChange={(e) => set('sourceLabel', e.target.value)} placeholder="Kaynağı belirt" maxLength={120} className={cn(FIELD, 'h-12')} />
+                </label>
+              </section>
+            ) : null}
+            {mode === 'create' ? <Link href="/admin/ai/news" className={cn(M_SECONDARY, 'w-full')}><Sparkles className="h-4 w-4" aria-hidden /> AI ile haber taslağı hazırla</Link> : null}
+            <Link href={fullHref} className="flex min-h-11 items-center text-[14px] font-medium text-[rgb(var(--text-link))]">Gelişmiş: SEO, galeri, yazar, yayın zamanı</Link>
+            {d.title || d.imageUrl ? (
             <div>
-              <p className="mb-2 text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">Önizleme</p>
-              <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+              <p className="mb-2 text-[13px] font-medium text-[rgb(var(--color-muted))]">Önizleme</p>
+              <div className="overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
                 {d.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={d.imageUrl} alt="" className="aspect-video w-full object-cover" />
@@ -510,10 +494,9 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
                 </div>
               </div>
             </div>
-          </>
-        ) : null}
+            ) : null}
 
-        {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+        {error ? <p role="alert" className="text-[14px] font-medium text-red-700 dark:text-red-300">{error}</p> : null}
       </div>
 
       <div
@@ -521,16 +504,7 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
         <div className="mx-auto flex max-w-2xl gap-2">
-          {step < 2 ? (
-            <button
-              type="button"
-              disabled={!canNext || uploading}
-              onClick={() => setStep(step + 1)}
-              className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] text-sm font-bold text-white disabled:opacity-50"
-            >
-              Devam <ChevronRight className="h-4 w-4" />
-            </button>
-          ) : mode === 'edit' ? (
+          {mode === 'edit' ? (
             <>
               <button
                 type="button"
@@ -552,37 +526,21 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
               ) : null}
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                disabled={!!busy}
-                onClick={() => void submit('draft')}
-                className="min-h-12 flex-1 rounded-xl border border-[rgb(var(--color-border))] text-sm font-semibold disabled:opacity-60"
-              >
-                Taslak
-              </button>
-              <button
-                type="button"
-                disabled={!!busy}
-                onClick={() => void submit('pending')}
-                className="min-h-12 flex-[1.3] rounded-xl bg-[rgb(var(--color-brand))] text-sm font-bold text-white disabled:opacity-60"
-              >
-                {busy === 'pending' ? 'Gönderiliyor…' : 'Onaya gönder'}
-              </button>
-              {canPublish ? (
-                <button
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => void submit('published')}
-                  className="min-h-12 flex-1 rounded-xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-60"
-                >
-                  {busy === 'published' ? '…' : 'Yayınla'}
-                </button>
-              ) : null}
-            </>
+            <button type="button" disabled={!!busy || uploading} onClick={() => void submit('pending')} className={cn(M_PRIMARY, 'w-full')}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Kaydediliyor</> : 'İncelemeye gönder'}</button>
           )}
         </div>
       </div>
+
+      {menuOpen ? (
+        <MSheet title="Diğer işlemler" onClose={() => setMenuOpen(false)}>
+          <div className="divide-y divide-[rgb(var(--color-border))] [&>*]:flex [&>*]:min-h-12 [&>*]:w-full [&>*]:items-center [&>*]:text-left [&>*]:text-[15px] [&>*]:font-medium">
+            {mode === 'create' ? <button type="button" disabled={!!busy} onClick={() => { setMenuOpen(false); void submit('draft') }}>Taslak olarak kaydet</button> : null}
+            {mode === 'create' && canPublish ? <button type="button" disabled={!!busy} onClick={() => { setMenuOpen(false); void submit('published') }}>Onaya göndermeden yayımla</button> : null}
+            {mode === 'create' ? <Link href="/admin/olustur/medya">Fotoğraf, video ve yükleme</Link> : null}
+            <Link href={fullHref}>Tam editör</Link>
+          </div>
+        </MSheet>
+      ) : null}
 
       <MobileCategorySheet
         open={catOpen}

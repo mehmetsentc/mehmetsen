@@ -2,71 +2,66 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Newspaper, Menu, Plus, Share2 } from 'lucide-react'
+import { Clapperboard, Home, Newspaper, Plus, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useMobileAdmin } from './MobileAdminContext'
-import { isTabActive } from '@/lib/mobileAdminRules'
+import { isMobileTask, isTabActive } from '@/lib/mobileAdminRules'
 
-/**
- * MOBILE-ADMIN-1 — one layout, five fixed entries on every screen (hidden only in the
- * editor): Bugün · Haberler (approvals + content in one list) · + · Paylaşım · Menü.
- */
+/** Beş sabit sekme; her ekranda aynı yerde. Yalnız tam ekran akışlarda (düzenleyici, inceleme, paylaşım) gizlenir. */
 const TABS = [
   { id: 'home', href: '/admin', label: 'Bugün', icon: Home, exact: true, also: [] as string[] },
-  { id: 'news', href: '/admin/news', label: 'Haberler', icon: Newspaper, also: ['/admin/approvals'] },
-  { id: 'create', href: '#create', label: 'Haber', icon: Plus, center: true, also: [] as string[] },
-  { id: 'shares', href: '/admin/social/shares', label: 'Paylaşım', icon: Share2, also: [] as string[] },
-  { id: 'menu', href: '/admin/menu', label: 'Menü', icon: Menu, also: [] as string[] },
+  { id: 'news', href: '/admin/news', label: 'Haberler', icon: Newspaper, also: ['/admin/approvals', '/admin/crawler/raw-articles', '/admin/planlananlar', '/admin/archive'] },
+  { id: 'create', href: '/admin/olustur', label: 'Oluştur', icon: Plus, also: [] as string[] },
+  { id: 'studio', href: '/admin/video', label: 'Stüdyo', icon: Clapperboard, also: ['/admin/videos', '/admin/media-studio', '/admin/kaydedilen-reels', '/admin/kart-studyosu', '/admin/ai-studyo', '/admin/karakter-studyosu', '/admin/liste-studyosu', '/admin/reklam-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu'] },
+  { id: 'shares', href: '/admin/social/shares', label: 'Paylaşım', icon: Send, also: ['/admin/sosyal', '/admin/social'] },
 ] as const
 
 export function MobileAdminBottomNav() {
   const pathname = usePathname()
-  const { openCreate, pendingBadge, hideChrome } = useMobileAdmin()
-
-  if (hideChrome) return null
+  const { can } = useCmsAuth()
+  const { pendingBadge, hideChrome } = useMobileAdmin()
+  if (hideChrome || isMobileTask(pathname ?? '')) return null
+  const tabs = TABS.filter((t) => (t.id === 'studio' ? can('social:view') || can('video:read') : t.id === 'create' ? can('news:create') || can('social:view') : true))
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]/95 backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-      aria-label="Mobil haber odası"
+      aria-label="Ana bölümler"
     >
-      <div className="mx-auto flex h-14 max-w-lg items-end justify-between px-1">
-        {TABS.map((tab) => {
-          if ('center' in tab && tab.center) {
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={openCreate}
-                className="-mt-5 flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center"
-                aria-label="Oluştur: haber veya video"
-              >
-                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white shadow-lg shadow-[rgb(var(--color-brand))]/30">
-                  <Plus className="h-7 w-7" strokeWidth={2.5} />
-                </span>
-              </button>
-            )
-          }
-
+      <div className="mx-auto flex h-16 max-w-lg items-stretch px-1">
+        {tabs.map((tab) => {
           const active = isTabActive(pathname, tab)
           const Icon = tab.icon
-          const showBadge = tab.id === 'news' && pendingBadge > 0
-
+          const badge = tab.id === 'news' ? pendingBadge : 0
           return (
             <Link
               key={tab.id}
-              href={showBadge ? '/admin/news?filter=pending' : tab.href}
+              href={tab.href}
+              // Stüdyo paketi büyük: her ekranda önceden inmesin, dokununca insin.
+              prefetch={tab.id === 'studio' ? false : undefined}
+              aria-current={active ? 'page' : undefined}
+              aria-label={badge > 0 ? `${tab.label}, ${badge} onay bekliyor` : undefined}
               className={cn(
-                'relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pb-1 pt-1.5 text-[10px] font-semibold',
-                active ? 'text-[rgb(var(--color-brand))]' : 'text-[rgb(var(--color-muted))]'
+                'relative flex min-w-0 flex-1 flex-col items-center justify-end gap-1 pb-2 text-[12px]',
+                active ? 'font-semibold text-[rgb(var(--color-text))]' : 'font-medium text-[rgb(var(--color-muted))]'
               )}
             >
-              <Icon className="h-5 w-5" strokeWidth={active ? 2.25 : 1.75} />
-              <span>{tab.label}</span>
-              {showBadge ? (
-                <span className="absolute right-[18%] top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] px-1 text-[9px] font-bold text-white">
-                  {pendingBadge > 99 ? '99+' : pendingBadge}
+              {tab.id === 'create' ? (
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white">
+                  <Icon className="h-5 w-5" strokeWidth={2.5} aria-hidden />
+                </span>
+              ) : (
+                <span className="flex h-7 w-12 items-center justify-center">
+                  {/* PDF: zemin yok, etkin simge kırmızı. Simge 3:1 kontrast için markanın bir ton açığıdır. */}
+                  <Icon className="h-6 w-6" strokeWidth={active ? 2.2 : 1.8} stroke={active ? 'rgb(var(--m-nav-active))' : 'currentColor'} aria-hidden />
+                </span>
+              )}
+              <span className="max-w-full truncate leading-none">{tab.label}</span>
+              {badge > 0 ? (
+                <span aria-hidden className="absolute left-1/2 top-1.5 ml-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[rgb(var(--color-card))] bg-[#EDB64F] px-1 text-[12px] font-bold leading-none text-black">
+                  {badge > 99 ? '99+' : badge}
                 </span>
               ) : null}
             </Link>

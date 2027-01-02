@@ -5,7 +5,7 @@
  * bu dosya hesaplanmış kareyi çizer. Tuval kendi hücresinde kayar, komşu bölümlerin üstüne taşmaz.
  */
 import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent, type ReactNode } from 'react'
-import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Film, Frame, Minus, Pause, Play, Plus, Rewind, FastForward, Type, Volume2, VolumeX } from 'lucide-react'
+import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Film, Frame, Minus, Pause, Play, Plus, Rewind, FastForward, Type, Volume2, VolumeX, Maximize } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AudioKind, EditAsset, TextItem, VideoClip } from '@/lib/edit/editProject'
 import type { TransitionLook } from '@/lib/edit/transitionLook'
@@ -143,7 +143,7 @@ export function CanvasStage(p: {
                 {p.passing.look.flash ? <div className="absolute inset-0" style={{ background: p.passing.look.flash.color, opacity: p.passing.look.flash.opacity }} /> : null}
               </div>
             ) : null}
-            {!clip ? (
+            {!clip && !p.texts.length ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white/75">
                 <Film className="h-7 w-7" aria-hidden="true" />
                 <p className="text-[13px] font-semibold text-white">Tuval boş</p>
@@ -196,7 +196,7 @@ export function CanvasStage(p: {
 const FRAME = 1000 / 30
 const ZOOMS = [1, 1.25, 1.5, 2, 3, 4]
 
-export function Transport({ t, total, playing, disabled, onToggle, onSeek, o, onZoom, onGuides, onVolume }: { t: number; total: number; playing: boolean; disabled: boolean; onToggle: () => void; onSeek: (ms: number) => void; o: CanvasOptions; onZoom: (z: number) => void; onGuides: () => void; onVolume: (v: number) => void }) {
+export function Transport({ t, total, playing, disabled, onToggle, onSeek, o, onFull, onZoom, onGuides, onVolume }: { /** Telefon: önizlemeyi tam ekran açar */ onFull?: () => void; t: number; total: number; playing: boolean; disabled: boolean; onToggle: () => void; onSeek: (ms: number) => void; o: CanvasOptions; onZoom: (z: number) => void; onGuides: () => void; onVolume: (v: number) => void }) {
   const step = (d: number) => {
     const dir = d > 0 ? ZOOMS.find((z) => z > o.zoom + 0.01) : [...ZOOMS].reverse().find((z) => z < o.zoom - 0.01)
     if (dir) onZoom(dir)
@@ -205,16 +205,16 @@ export function Transport({ t, total, playing, disabled, onToggle, onSeek, o, on
     <div data-kurgu="oynatma" className="flex h-12 shrink-0 items-center justify-between gap-1 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 [container-type:inline-size] sm:px-3">
       <p className="min-w-0 truncate whitespace-nowrap text-[13px] tabular-nums text-[rgb(var(--color-muted))]">
         <span className="font-semibold text-[rgb(var(--color-text))]">{fmt(t)}</span>
-        <span className="hidden [@container(min-width:640px)]:inline"> / {fmt(total)}</span>
+        <span className="lg:hidden [@container(min-width:640px)]:inline"> / {fmt(total)}</span>
       </p>
       <div className="flex items-center gap-0.5">
         <IconButton icon={ChevronFirst} label="Başa git" disabled={disabled} onClick={() => onSeek(0)} className="hidden [@container(min-width:680px)]:inline-flex" />
         <IconButton icon={Rewind} label="1 saniye geri" disabled={disabled} onClick={() => onSeek(t - 1000)} />
-        <IconButton icon={ChevronLeft} label="Bir kare geri" disabled={disabled} onClick={() => onSeek(t - FRAME)} />
-        <button type="button" onClick={onToggle} disabled={disabled} aria-label={playing ? 'Duraklat' : 'Oynat'} title={`${playing ? 'Duraklat' : 'Oynat'} (Boşluk)`} className="mx-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-text))] text-[rgb(var(--color-card))] disabled:opacity-40">
+        <IconButton icon={ChevronLeft} label="Bir kare geri" disabled={disabled} onClick={() => onSeek(t - FRAME)} className="max-sm:hidden max-lg:[@container(max-width:420px)]:hidden" />
+        <button type="button" onClick={onToggle} disabled={disabled} aria-label={playing ? 'Duraklat' : 'Oynat'} title={`${playing ? 'Duraklat' : 'Oynat'} (Boşluk)`} className="mx-1 flex h-10 w-10 shrink-0 max-lg:mx-0 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-full bg-[rgb(var(--color-text))] text-[rgb(var(--color-card))] disabled:opacity-40">
           {playing ? <Pause className="h-[18px] w-[18px]" /> : <Play className="ml-0.5 h-[18px] w-[18px]" />}
         </button>
-        <IconButton icon={ChevronRight} label="Bir kare ileri" disabled={disabled} onClick={() => onSeek(t + FRAME)} />
+        <IconButton icon={ChevronRight} label="Bir kare ileri" disabled={disabled} onClick={() => onSeek(t + FRAME)} className="max-sm:hidden max-lg:[@container(max-width:420px)]:hidden" />
         <IconButton icon={FastForward} label="1 saniye ileri" disabled={disabled} onClick={() => onSeek(t + 1000)} />
         <IconButton icon={ChevronLast} label="Sona git" disabled={disabled} onClick={() => onSeek(total)} className="hidden [@container(min-width:680px)]:inline-flex" />
       </div>
@@ -237,7 +237,8 @@ export function Transport({ t, total, playing, disabled, onToggle, onSeek, o, on
             </div>
           )}
         </Popover>
-        <IconButton icon={Frame} label="Güvenli alan kılavuzu" aria-pressed={o.guides} onClick={onGuides} />
+        <IconButton icon={Frame} label="Güvenli alan kılavuzu" aria-pressed={o.guides} onClick={onGuides} className="max-sm:hidden max-lg:[@container(max-width:420px)]:hidden" />
+        {onFull ? <IconButton icon={Maximize} label="Tam ekran önizleme" disabled={disabled} onClick={onFull} className="lg:hidden" /> : null}
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-[rgb(var(--color-border))] [@container(min-width:500px)]:block" />
         <IconButton icon={Minus} label="Tuvali uzaklaştır" disabled={o.zoom <= 1} onClick={() => step(-1)} className="hidden [@container(min-width:500px)]:inline-flex" />
         <button type="button" onClick={() => onZoom(1)} title="Tuvali sığdır" className="hidden h-8 min-w-12 whitespace-nowrap rounded-md px-1 text-[13px] font-semibold tabular-nums text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))] [@container(min-width:500px)]:block">

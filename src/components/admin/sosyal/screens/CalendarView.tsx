@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, PenSquare, RefreshCw, X } from 'lucide-react'
+import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { cn } from '@/lib/utils'
 import { MODE_LABEL, epochToIstanbul, istanbulToEpoch, scheduleProblem, type ScheduledMode } from '@/lib/social/scheduledShareModel'
 import { studioCall, useStudioData, useStudioQuery, type Platform } from '../data'
@@ -56,8 +57,11 @@ export function CalendarView({ accountId }: { accountId?: string }) {
     const str = next.toString()
     router.replace(str ? `?${str}` : '?', { scroll: false })
   }
-  const view = pick<View>('gorunum', ['day', 'week', 'month', 'list'], 'week')
-  const setView = (v: View) => patch({ gorunum: v === 'week' ? '' : v })
+  // Telefonda ay görünümü: gün kutusunda yalnız nokta, seçilen günün planları altta
+  const isPhone = useIsMobileAdminViewport() === true
+  const defaultView: View = isPhone ? 'month' : 'week'
+  const view = pick<View>('gorunum', ['day', 'week', 'month', 'list'], defaultView)
+  const setView = (v: View) => patch({ gorunum: v === defaultView ? '' : v })
   const dayParam = sp?.get('gun') ?? ''
   const anchor = (/^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? istanbulToEpoch(dayParam, '00:00') : null) ?? startOfDay(Date.now())
   const gun = (ms: number) => (dk(ms) === dk(Date.now()) ? '' : dk(ms))
@@ -128,6 +132,50 @@ export function CalendarView({ accountId }: { accountId?: string }) {
         {!compact ? <span className="min-w-0 truncate">{i.newsTitle}</span> : null}
         {compact && a ? <span className={cn('min-w-0 truncate', muted)}>{a.username ?? a.displayName}</span> : null}
       </button>
+    )
+  }
+
+  if (isPhone && view === 'month') {
+    const dayItems = byDay.get(dk(anchor)) ?? []
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="mx-auto w-full max-w-2xl space-y-4 p-4">
+        <div className="flex items-center gap-1">
+          <h2 className="min-w-0 flex-1 text-[18px] font-semibold capitalize">{title}</h2>
+          <button type="button" onClick={() => void q.reload()} className="flex h-11 w-11 items-center justify-center" aria-label="Yenile"><RefreshCw className={cn('h-5 w-5', q.loading && 'animate-spin')} /></button>
+          <button type="button" onClick={() => step(-1)} className="flex h-11 w-11 items-center justify-center" aria-label="Önceki ay"><ChevronLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={() => step(1)} className="flex h-11 w-11 items-center justify-center" aria-label="Sonraki ay"><ChevronRight className="h-5 w-5" /></button>
+        </div>
+        <div className={cn(card, 'p-2')}>
+          <div className="grid grid-cols-7 text-center text-[12px] text-[rgb(var(--color-muted))]">{['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pa'].map((w) => <span key={w} className="py-1">{w}</span>)}</div>
+          <div className="grid grid-cols-7">
+            {Array.from({ length: range.days }, (_, k) => {
+              const ms = range.from + k * DAY + 3600_000
+              const key = dk(ms)
+              const n = (byDay.get(key) ?? []).length
+              const on = key === dk(anchor)
+              if (Number(key.slice(5, 7)) !== range.month) return <span key={key} />
+              return (
+                <button key={key} type="button" aria-pressed={on} aria-label={`${fmt(ms, { day: 'numeric', month: 'long' })}, ${n} plan`} onClick={() => setAnchor(startOfDay(ms))} className={cn('relative flex h-11 items-center justify-center rounded-[10px] text-[15px] tabular-nums', on ? 'bg-[rgb(var(--color-brand))] font-semibold text-white' : key === today && 'font-semibold text-[rgb(var(--text-link))]', focus)}>
+                  {Number(key.slice(8))}
+                  {n ? <span aria-hidden className={cn('absolute bottom-1 h-1.5 w-1.5 rounded-full', on ? 'bg-white' : 'bg-[rgb(var(--text-link))]')} /> : null}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <section>
+          <h3 className="mb-2 text-[17px] font-semibold">{fmt(anchor, { day: 'numeric', month: 'long' })} · Planlanan</h3>
+          {q.error ? <ErrorBox error={q.error} status={q.status} onRetry={() => void q.reload()} /> : q.loading && !q.data ? <div className={card}><Skeleton rows={3} /></div> : dayItems.length ? <div className={cn(card, 'divide-y divide-[rgb(var(--color-border))]')}>{dayItems.map((i) => <PlanRow key={i.id} i={i} onOpen={() => setSel(i)} />)}</div> : <p className="text-[15px] text-[rgb(var(--color-muted))]">Bu gün için plan yok.</p>}
+        </section>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setView('list')} className={cn(btnSecondary, 'h-12')}>Bütün planlar</button>
+          <Link href="/admin/planlananlar" className={cn(btnSecondary, 'h-12')}>Web yayınları</Link>
+        </div>
+        <Link href={`${BASE}/olustur${accountId ? `?hesap=${encodeURIComponent(accountId)}` : ''}`} className={cn(btnPrimary, 'h-12 w-full')}>Yeni paylaşım planla</Link>
+        {sel ? <PlanDrawer item={sel} onClose={() => setSel(null)} onChanged={() => (setSel(null), void q.reload())} /> : null}
+      </div>
+      </div>
     )
   }
 

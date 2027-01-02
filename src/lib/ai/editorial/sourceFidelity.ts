@@ -68,3 +68,14 @@ export function sourceLengthRule(source: string | null | undefined): string {
   }
   return `${head} gövde 450-650 kelime hedef, en az 400, 2-4 ara başlık; takip haberinde 250-400 yeterli. Yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz; uydurmak kısa yazmaktan her zaman kötüdür. Toplu / özet haberde sonuç listesi ve puan durumu bu sınırın dışındadır, eksiksiz yazılır.`
 }
+
+/** Editörün yeniden yazım isteği; istek yoksa kaynağın taşıdığı uzunluk kuralı aynen geçerlidir. */
+export function rewriteLengthRule(mode: string, style: unknown, source: string | null | undefined): string {
+  if (mode === 'rewrite' && style === 'kisalt') {
+    return `UZUNLUK (tek geçerli uzunluk kuralı; önceki bütün uzunluk ve bölüm sayısı talimatlarını ezer): metni KISALT. Gövde en çok ${Math.max(40, Math.round(sourceWordCount(source) * 0.6))} kelime. Kim, ne, nerede, ne zaman, sayılar ve yetkili sözleri kalır; tekrar ve ikincil ayrıntı çıkar. Yeni bilgi ekleme.`
+  }
+  const base = sourceLengthRule(source)
+  return mode === 'rewrite' && style === 'sade'
+    ? `${base}\nANLATIM: daha açık yaz. Kısa ve düz cümle kur, teknik ya da resmî sözcüğün günlük karşılığını kullan, her cümlede tek bilgi ver. Bilgi çıkarma, yeni bilgi ekleme.`
+    : base
+}

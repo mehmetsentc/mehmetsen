@@ -13,6 +13,7 @@
  * yalnızca editörün kendi fotoğraf / videolarını kullanır; görüntüsü olmayan sahne ücretsiz
  * «metin kartı» olur ve çekim listesinde ne eklenmesi gerektiği yazar.
  */
+import { newEditSession, revOf } from '@/lib/drafts/editRev'
 import { audioFromData } from '@/lib/client/playAudioData'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -204,6 +205,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setSel(proj?.scenes[0]?.id ?? null)
     setDirty(false)
     setMetaDirty(false)
+    setConflict(false)
     setLeft(proj ? (proj.scenes.length ? 'media' : 'media') : 'settings')
   }, [])
 
@@ -241,11 +243,17 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   }
 
   // ── save ───────────────────────────────────────────────────────────────────
+  const session = useRef('')
+  const seq = useRef(0)
+  /** Kayıt, açık projenin görülen sürümünü taşır; başka pencere araya girdiyse sunucu 409 döner. */
+  const guard = (proj: StoryProject) => ({ baseRev: revOf(proj), editSession: (session.current ||= newEditSession()), editSeq: ++seq.current })
+  const [conflict, setConflict] = useState(false)
   const saveMeta = async (): Promise<StoryProject | null> => {
     setBusy('meta')
-    const r = p ? await reelsCall<{ project: StoryProject }>('POST', `${API}/${p.id}`, draft) : await reelsCall<{ project: StoryProject }>('POST', API, draft)
+    const r = p ? await reelsCall<{ project: StoryProject }>('POST', `${API}/${p.id}`, { ...draft, ...guard(p) }) : await reelsCall<{ project: StoryProject }>('POST', API, draft)
     setBusy(null)
     if (!r.ok) {
+      if (r.status === 409) setConflict(true)
       toast.error(r.error)
       return null
     }
@@ -259,12 +267,13 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     return r.data.project
   }
 
-  const saveScenes = async (): Promise<boolean> => {
-    if (!p) return false
+  const saveScenes = async (at: StoryProject | null = p): Promise<boolean> => {
+    if (!p || !at) return false
     setBusy('scenes')
-    const r = await reelsCall<{ project: StoryProject }>('POST', `${API}/${p.id}`, { scenes })
+    const r = await reelsCall<{ project: StoryProject }>('POST', `${API}/${p.id}`, { scenes, ...guard(at) })
     setBusy(null)
     if (!r.ok) {
+      if (r.status === 409) setConflict(true)
       toast.error(r.error)
       return false
     }
@@ -272,9 +281,20 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     return true
   }
 
+  /** Çakışmada: sunucudaki güncel proje açılır, buradaki kaydedilmemiş değişiklikler bırakılır. */
+  const reopen = async () => {
+    if (!p) return
+    const r = await reelsCall<{ project: StoryProject }>('GET', `${API}/${p.id}`)
+    if (r.ok) open(r.data.project)
+    else toast.error(r.error)
+  }
+
   const saveAll = async (): Promise<boolean> => {
     if (metaDirty || !p) {
-      if (!(await saveMeta())) return false
+      const saved = await saveMeta()
+      if (!saved) return false
+      if (dirty) return saveScenes(saved)
+      return true
     }
     if (dirty) return saveScenes()
     return true
@@ -776,7 +796,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setD({ targetMin: t })
   }
 
-  return { animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
+  return { conflict, reopen, animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
 }
 
 export type StoryStudio = ReturnType<typeof useStoryStudio>

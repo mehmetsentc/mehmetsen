@@ -16,6 +16,7 @@ import { GEO_KIND_BASIS, type AutomationGeo } from '@/lib/social/automation/type
 import type { PublishFormat } from '@/lib/social/accounts/capabilities'
 import { socialApi, type SocialAccountRow } from './socialClient'
 import { CategoryPicker } from './CategoryPicker'
+import { scopeChanges } from './scopeText'
 import { contentScopeLabel } from '@/lib/social/accounts/publishScope'
 import { sameDraft } from '@/lib/social/accounts/accountListView'
 import { cn } from '@/lib/utils'
@@ -55,7 +56,7 @@ function GeoFieldset({
       <p className="text-[11px] text-[rgb(var(--color-muted))]">{hint}</p>
       <div className="flex flex-wrap gap-3">
         {kinds.map(([k, label]) => (
-          <label key={k} className="inline-flex items-center gap-1.5">
+          <label key={k} className="inline-flex items-center gap-1.5 max-lg:min-h-11">
             <input
               type="radio"
               checked={geo.kind === k}
@@ -264,7 +265,7 @@ export function PublishScopeEditor({
           {(['post', 'story'] as PublishFormat[]).map((f) => {
             const supported = account.formats.includes(f)
             return (
-              <label key={f} className={`inline-flex items-center gap-1.5 ${supported ? '' : 'opacity-50'}`}>
+              <label key={f} className={`inline-flex items-center gap-1.5 max-lg:min-h-11 ${supported ? '' : 'opacity-50'}`}>
                 <input type="checkbox" disabled={!supported} checked={formats.includes(f)} onChange={() => setFormats(toggle(formats, f))} />
                 {FORMAT_TEXT[f]}
                 {!supported && ' (hesap desteklemiyor)'}
@@ -277,12 +278,12 @@ export function PublishScopeEditor({
 
       <fieldset className="space-y-1">
         <legend className="font-semibold">Manuel paylaşım: kimler kullanabilir?</legend>
-        <label className="flex items-center gap-1.5">
+        <label className="flex items-center gap-1.5 max-lg:min-h-11">
           <input type="radio" checked={manualAccess === 'managers'} onChange={() => setManualAccess('managers')} />
           Yalnız hesabı yönetenler{account.ownerKind === 'publisher' ? ' ve yayıncı editörleri' : ''}
         </label>
         {isCorporate && (
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 max-lg:min-h-11">
             <input type="radio" checked={manualAccess === 'scope_editors'} onChange={() => setManualAccess('scope_editors')} />
             Yetki kapsamı bu hesabı içeren haber editörleri de
           </label>
@@ -300,11 +301,28 @@ export function PublishScopeEditor({
         <p className="font-semibold">Otomatik paylaşım ayrıdır</p>
         <p className="text-[rgb(var(--color-muted))]">
           Otomatik paylaşımın koşulları (örneğin yalnız Asayiş), günlük sınır, en az aralık ve sessiz saatler hesabın otomasyon kuralında tanımlanır ve ayrı açılır/kapatılır.{' '}
-          <Link href={automationHref} className="font-semibold underline">
+          <Link href={automationHref} className="font-semibold underline max-lg:flex max-lg:min-h-11 max-lg:items-center">
             Otomasyon kuralı oluştur / düzenle
           </Link>
         </p>
       </div>
+
+      {/* Telefonda form uzundur: kaydetmeden önce yalnız değişen satırlar, önceki ve yeni hâliyle. */}
+      {embedded && dirty ? (
+        <section aria-label="Değişiklikler" className="rounded-xl border border-[rgb(var(--color-border))] p-3 lg:hidden">
+          <h3 className="text-[15px] font-semibold">Kaydedilecek değişiklikler</h3>
+          <dl className="mt-1 divide-y divide-[rgb(var(--color-border))]">
+            {scopeChanges(saved, draft).map((c) => (
+              <div key={c.label} className="py-2 text-[14px]">
+                <dt className="font-medium">{c.label}</dt>
+                <dd className="text-[rgb(var(--color-muted))]">Önce: {c.before}</dd>
+                <dd>Sonra: <b>{c.after}</b></dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-1 text-[13px] text-[rgb(var(--color-muted))]">Otomatik paylaşım ve platform izinleri değişmez.</p>
+        </section>
+      ) : null}
 
       <div className={cn('flex flex-wrap items-center gap-2', embedded && 'sticky bottom-0 -mx-1 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-1 py-2')}>
         <button

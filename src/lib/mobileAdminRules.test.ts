@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyToBlocks, isPlainParagraphBody, isTabActive, shouldHideChrome } from './mobileAdminRules'
+import { bodyToBlocks, isMobileRoot, isPlainParagraphBody, isTabActive, newsDeskTab, shouldHideChrome, imageProblem } from './mobileAdminRules'
 
 describe('MOBILE-ADMIN-1 rules', () => {
   it('keeps header + bottom bar on the approvals list, hides them in full-screen flows', () => {
@@ -33,5 +33,31 @@ describe('MOBILE-ADMIN-1 rules', () => {
     expect(isPlainParagraphBody({ bodyBlocks: [{ id: 'a', type: 'image', url: 'https://x/y.jpg' }] })).toBe(false)
     expect(isPlainParagraphBody({ content: 'düz metin' })).toBe(true)
     expect(isPlainParagraphBody({ content: '<p>a</p><img src="x">' })).toBe(false)
+  })
+  it('paylaşım akışı tam ekrandır; Oluştur kökü çubuğu korur', () => {
+    expect(shouldHideChrome('/admin/news/abc/paylas')).toBe(true)
+    expect(shouldHideChrome('/admin/olustur')).toBe(false)
+  })
+  it('beş sekme ve yönetim kökü geri düğmesi göstermez, alt ekranlar gösterir', () => {
+    for (const p of ['/admin', '/admin/news', '/admin/olustur', '/admin/video', '/admin/social/shares']) expect(isMobileRoot(p), p).toBe(true)
+    for (const p of ['/admin/gorev-merkezi', '/admin/planlananlar', '/admin/news/abc/paylas']) expect(isMobileRoot(p), p).toBe(false)
+  })
+  it('haber masası sekmesi adresten okunur', () => {
+    expect(newsDeskTab('raw', null)).toBe('raw')
+    expect(newsDeskTab('raw', 'ai_queue')).toBe('ai')
+    expect(newsDeskTab('pending', null)).toBe('pending')
+    expect(newsDeskTab('published', null)).toBe('published')
+    expect(newsDeskTab('draft', null)).toBe('other')
+    expect(newsDeskTab('removed', null)).toBe('other')
+  })
+})
+
+describe('fotoğraf denetimi', () => {
+  it('açılmayacak, boş ve çok büyük dosyayı yüklemeden geri çevirir', () => {
+    expect(imageProblem({ type: 'image/jpeg', size: 2_400_000 })).toBeNull()
+    expect(imageProblem({ type: 'image/heic', size: 2_400_000 })).toContain('JPG')
+    expect(imageProblem({ type: 'application/pdf', size: 10 })).toContain('JPG')
+    expect(imageProblem({ type: 'image/png', size: 0 })).toContain('boş')
+    expect(imageProblem({ type: 'image/png', size: 50 * 1024 * 1024 })).toContain('50 MB')
   })
 })

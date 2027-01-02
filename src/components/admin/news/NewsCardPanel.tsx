@@ -12,20 +12,11 @@ import { Loader2, Settings2, X } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { cn } from '@/lib/utils'
+import { CARD_FIELD as inp, CardContentFields, cardFieldProblem, type CardContent as Content } from './CardContentFields'
+import { shareCardTo } from '@/components/admin/mobile/cardShare'
 import { cardTextWarnings } from '@/lib/newsCards/newsCardText'
 
 type Tpl = { id: string; label: string; desc: string; set: boolean; /** şablon bu habere uygun değilse açık nedeni */ blocked?: string | null }
-type Content = {
-  kicker: string
-  headline: string
-  sub: string
-  items: Array<{ title: string; text: string }>
-  facts: Array<{ value: string; label: string }>
-  score: { home: string; away: string; hs: number; as: number; note: string } | null
-  weather: { place: string; temp: string; cond: string; alert: string } | null
-  verdict: 'dogru' | 'yanlis' | null
-  note: string
-}
 type Account = { accountId: string; platform: 'instagram' | 'facebook'; displayName: string; username: string | null; selectable: boolean; reason: string | null }
 type Info = { templates: Tpl[]; template: string; suggested: string; content: Content; problem: string | null; blocked?: { template: string; reason: string } | null; sensitive: boolean; review?: boolean; published: boolean; accounts: Account[] }
 type Sig = { mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }
@@ -55,7 +46,6 @@ function writeLocal(k: string, v: unknown) {
   }
 }
 
-const inp = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1 text-[12px] text-[rgb(var(--color-text))]'
 
 export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: () => void }) {
   const [info, setInfo] = useState<Info | null>(null)
@@ -68,7 +58,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
   const [rendering, setRendering] = useState(false)
   const [out, setOut] = useState<{ key: string; urls: string[] } | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
-  const [sharing, setSharing] = useState<Record<string, 'busy' | 'ok' | 'err'>>({})
+  const [sharing, setSharing] = useState<Record<string, 'busy' | 'ok' | 'err' | 'unsure'>>({})
 
   const load = useCallback(async (t?: string) => {
     setLoading(true)
@@ -115,26 +105,11 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
   const share = async (a: Account) => {
     if (!out) return
     setSharing((s) => ({ ...s, [a.accountId]: 'busy' }))
-    const r = await call<{ job: { jobId: string } }>('POST', `/api/admin/news/${encodeURIComponent(newsId)}/cards`, { action: 'share', key: out.key, accountId: a.accountId, template: tpl })
-    if (!r.ok) {
-      setSharing((s) => ({ ...s, [a.accountId]: 'err' }))
-      return toast.error(r.data.error || 'Paylaşım başlatılamadı')
-    }
-    const jobId = r.data.job.jobId
-    for (let i = 0; i < 60; i++) {
-      await new Promise((res) => setTimeout(res, 2500))
-      const j = await call<{ job: { status: string; error?: string; result?: { result?: { success?: boolean; error?: string; message?: string } } } }>('GET', `/api/admin/news/${encodeURIComponent(newsId)}/cards?job=${encodeURIComponent(jobId)}`)
-      const st = j.data.job?.status
-      if (st === 'done' || st === 'failed' || st === 'error') {
-        const ok = st === 'done' && j.data.job.result?.result?.success !== false
-        setSharing((s) => ({ ...s, [a.accountId]: ok ? 'ok' : 'err' }))
-        if (ok) toast.success(`${a.displayName}: paylaşıldı`)
-        else toast.error(`${a.displayName}: ${j.data.job.result?.result?.error || j.data.job.error || 'paylaşılamadı'}`)
-        return
-      }
-    }
-    setSharing((s) => ({ ...s, [a.accountId]: 'err' }))
-    toast.error('Paylaşım sonucu alınamadı; Sosyal › Geçmiş ekranından kontrol edin')
+    const row = await shareCardTo(newsId, out.key, tpl, { accountId: a.accountId, platform: a.platform, name: a.displayName }, () => {})
+    const unsure = row.ledgerStatus === 'uncertain' || row.code === 'uncertain_previous_attempt' || row.code === 'in_progress'
+    setSharing((s) => ({ ...s, [a.accountId]: row.success ? 'ok' : unsure ? 'unsure' : 'err' }))
+    if (row.success) toast.success(`${a.displayName}: paylaşıldı`)
+    else toast.error(`${a.displayName}: ${row.error ?? 'paylaşılamadı'}`)
   }
 
   const set = (p: Partial<Content>) => {
@@ -142,14 +117,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
     setOut(null)
   }
   const textWarnings = cardTextWarnings(content)
-  const problem = (() => {
-    if (!content) return null
-    if (tpl === 'dogru-yanlis' && !content.verdict) return 'Cevabı seçin: doğru ya da yanlış'
-    if (tpl === 'skor' && !content.score) return 'Skoru girin'
-    if (tpl === 'saglik-seti' && content.items.length < 2) return 'En az 2 madde yazın'
-    if (tpl === 'rakam' && content.facts.length < 2) return 'En az 2 rakam yazın'
-    return null
-  })()
+  const problem = cardFieldProblem(tpl, content)
 
   const body = (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 md:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -224,66 +192,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
 
               <div className="grid gap-3 md:grid-cols-[1fr_260px]">
                 <div className="space-y-2 text-[11px]">
-                  <label className="block">
-                    <span className="font-bold">Üst etiket</span>
-                    <input className={inp} value={content.kicker} maxLength={60} onChange={(e) => set({ kicker: e.target.value })} />
-                  </label>
-                  <label className="block">
-                    <span className="font-bold">Başlık</span>
-                    <textarea className={inp} rows={2} value={content.headline} maxLength={160} onChange={(e) => set({ headline: e.target.value })} />
-                  </label>
-                  {tpl === 'manset' || tpl === 'vefat' || tpl === 'dogru-yanlis' ? (
-                    <label className="block">
-                      <span className="font-bold">Alt metin</span>
-                      <textarea className={inp} rows={2} value={content.sub} maxLength={240} onChange={(e) => set({ sub: e.target.value })} />
-                    </label>
-                  ) : null}
-                  {tpl === 'dogru-yanlis' ? (
-                    <div className="flex gap-2">
-                      {(['dogru', 'yanlis'] as const).map((v) => (
-                        <button key={v} type="button" onClick={() => set({ verdict: v })} className={cn('rounded-md border px-3 py-1 font-black', content.verdict === v ? (v === 'dogru' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]')}>
-                          {v === 'dogru' ? 'DOĞRU' : 'YANLIŞ'}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  {tpl === 'skor' ? (
-                    <div className="grid grid-cols-[1fr_48px_48px_1fr] items-center gap-1.5">
-                      <input className={inp} placeholder="Ev sahibi" value={content.score?.home ?? ''} onChange={(e) => set({ score: { home: e.target.value, away: content.score?.away ?? '', hs: content.score?.hs ?? 0, as: content.score?.as ?? 0, note: content.score?.note ?? '' } })} />
-                      <input className={inp} type="number" min={0} max={99} value={content.score?.hs ?? 0} onChange={(e) => set({ score: { home: content.score?.home ?? '', away: content.score?.away ?? '', hs: Number(e.target.value), as: content.score?.as ?? 0, note: content.score?.note ?? '' } })} />
-                      <input className={inp} type="number" min={0} max={99} value={content.score?.as ?? 0} onChange={(e) => set({ score: { home: content.score?.home ?? '', away: content.score?.away ?? '', hs: content.score?.hs ?? 0, as: Number(e.target.value), note: content.score?.note ?? '' } })} />
-                      <input className={inp} placeholder="Deplasman" value={content.score?.away ?? ''} onChange={(e) => set({ score: { home: content.score?.home ?? '', away: e.target.value, hs: content.score?.hs ?? 0, as: content.score?.as ?? 0, note: content.score?.note ?? '' } })} />
-                    </div>
-                  ) : null}
-                  {tpl === 'hava' ? (
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <input className={inp} placeholder="Yer" value={content.weather?.place ?? ''} onChange={(e) => set({ weather: { place: e.target.value, temp: content.weather?.temp ?? '', cond: content.weather?.cond ?? '', alert: content.weather?.alert ?? '' } })} />
-                      <input className={inp} placeholder="Sıcaklık (°C)" value={content.weather?.temp ?? ''} onChange={(e) => set({ weather: { place: content.weather?.place ?? '', temp: e.target.value, cond: content.weather?.cond ?? '', alert: content.weather?.alert ?? '' } })} />
-                      <input className={inp} placeholder="Durum" value={content.weather?.cond ?? ''} onChange={(e) => set({ weather: { place: content.weather?.place ?? '', temp: content.weather?.temp ?? '', cond: e.target.value, alert: content.weather?.alert ?? '' } })} />
-                    </div>
-                  ) : null}
-                  {tpl === 'rakam' ? (
-                    <label className="block">
-                      <span className="font-bold">Rakamlar (her satır: değer | açıklama)</span>
-                      <textarea
-                        className={inp}
-                        rows={3}
-                        value={content.facts.map((f) => `${f.value} | ${f.label}`).join('\n')}
-                        onChange={(e) => set({ facts: e.target.value.split('\n').map((l) => { const [v, ...r] = l.split('|'); return { value: (v ?? '').trim(), label: r.join('|').trim() } }).filter((f) => f.value).slice(0, 3) })}
-                      />
-                    </label>
-                  ) : null}
-                  {['saglik-seti', 'mevsim-liste', 'tarim-takvimi', 'dogru-yanlis'].includes(tpl) ? (
-                    <label className="block">
-                      <span className="font-bold">Maddeler (her satır: başlık | açıklama)</span>
-                      <textarea
-                        className={inp}
-                        rows={5}
-                        value={content.items.map((x) => `${x.title} | ${x.text}`).join('\n')}
-                        onChange={(e) => set({ items: e.target.value.split('\n').map((l) => { const [t, ...r] = l.split('|'); return { title: (t ?? '').trim(), text: r.join('|').trim() } }).filter((x) => x.title || x.text).slice(0, 8) })}
-                      />
-                    </label>
-                  ) : null}
+                  <CardContentFields tpl={tpl} content={content} set={set} />
                   {problem ? <p className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{problem}</p> : null}
                   {textWarnings.length ? <ul role="note" data-card-text-warnings className="list-disc rounded-md bg-amber-50 py-1 pl-6 pr-2 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{textWarnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
                   <button type="button" disabled={rendering || !!problem} onClick={() => void render()} className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-[12px] font-black text-white disabled:opacity-40">
@@ -326,11 +235,11 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
                             </span>
                             <button
                               type="button"
-                              disabled={!a.selectable || sharing[a.accountId] === 'busy' || sharing[a.accountId] === 'ok'}
+                              disabled={!a.selectable || sharing[a.accountId] === 'busy' || sharing[a.accountId] === 'ok' || sharing[a.accountId] === 'unsure'}
                               onClick={() => void share(a)}
                               className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold disabled:opacity-40"
                             >
-                              {sharing[a.accountId] === 'busy' ? <Loader2 className="h-3 w-3 animate-spin" /> : sharing[a.accountId] === 'ok' ? 'Paylaşıldı' : sharing[a.accountId] === 'err' ? 'Tekrar dene' : 'Paylaş'}
+                              {sharing[a.accountId] === 'busy' ? <Loader2 className="h-3 w-3 animate-spin" /> : sharing[a.accountId] === 'ok' ? 'Paylaşıldı' : sharing[a.accountId] === 'unsure' ? 'Sonuç belirsiz' : sharing[a.accountId] === 'err' ? 'Tekrar dene' : 'Paylaş'}
                             </button>
                           </div>
                         ))
