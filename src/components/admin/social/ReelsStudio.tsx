@@ -55,7 +55,8 @@ import type { CustomTemplate } from '@/lib/reels/customTemplate'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { DEVELOPMENT_MAX, DEVELOPMENT_TITLE, byTime, istanbulClock, type DevelopmentPlan, type DevelopmentSegment } from '@/lib/reels/developmentStory'
-import { digestShareProblem } from '@/lib/reels/digestShare'
+import { DIGEST_FILTER_ALL, DIGEST_FILTER_RELEVANT, digestFilterOptions, digestShareProblem, filterDigestAccounts, youtubeHiddenLabel } from '@/lib/reels/digestShare'
+import { SHARE_PLATFORM_NAME, type SharePlatform } from '@/lib/listStudio/listModel'
 import { SPORT_DIGEST_TITLES, suggestDigestTitle } from '@/lib/reels/digestTitles'
 import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
@@ -1762,28 +1763,43 @@ export function DigestShare({ digest }: { digest: Pick<Digest, 'id' | 'caption' 
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [nonce, setNonce] = useState(0)
   const [fmt, setFmt] = useState<'reel' | 'video_story'>('reel')
-  const [accounts, setAccounts] = useState<Array<{ accountId: string; platform: 'instagram' | 'facebook' | 'threads'; displayName: string; username: string | null }>>([])
+  const [all, setAll] = useState<Array<{ accountId: string; platform: SharePlatform; displayName: string; username: string | null; relevant?: boolean | null; categories?: Array<{ id: string; label: string }> }>>([])
+  const [info, setInfo] = useState<{ storyCategories: string[]; youtubePrivacy: string | null }>({ storyCategories: [], youtubePrivacy: null })
+  const [filter, setFilterId] = useState(DIGEST_FILTER_RELEVANT)
   const [sel, setSel] = useState<string[]>([])
   const [rows, setRows] = useState<Array<{ id: string; ok: boolean; text: string }>>([])
   const [busy, setBusy] = useState(false)
+  const filters = useMemo(() => digestFilterOptions(all), [all])
+  const accounts = useMemo(() => filterDigestAccounts(all, filter), [all, filter])
+  // süzgeç değişince görünmeyen hesap seçili kalmaz: listede olmayan hesaba gönderilmez
+  const setFilter = (id: string) => {
+    setFilterId(id)
+    const shown = new Set(filterDigestAccounts(all, id).map((a) => a.accountId))
+    setSel((c) => c.filter((x) => shown.has(x)))
+  }
   useEffect(() => {
     setSel([])
     setRows([])
     setState('loading')
     let live = true
-    void reelsCall<{ accounts: typeof accounts }>('GET', `/api/admin/social/reels/digest/share?format=${fmt}`).then((r) => {
+    void reelsCall<{ accounts: typeof all; storyCategories?: string[]; youtubePrivacy?: string }>('GET', `/api/admin/social/reels/digest/share?format=${fmt}&digestId=${encodeURIComponent(digest.id)}`).then((r) => {
       if (!live) return
       setState(r.ok ? 'ready' : 'error')
       if (!r.ok) return
       // süresi bu platformun sınırını aşan hesap listeye girmez, nedeni yazılır
-      const why = (a: { platform: 'instagram' | 'facebook' | 'threads' }) => digestShareProblem(a.platform, fmt, digest.seconds)
-      setAccounts(r.data.accounts.filter((a) => !why(a)))
+      const why = (a: { platform: SharePlatform }) => digestShareProblem(a.platform, fmt, digest.seconds)
+      const usable = r.data.accounts.filter((a) => !why(a))
+      setAll(usable)
+      setInfo({ storyCategories: r.data.storyCategories ?? [], youtubePrivacy: r.data.youtubePrivacy ?? null })
+      // ilgisiz hesap yoksa ya da hiçbir hesap uymuyorsa bütün hesaplar görünür
+      const rel = filterDigestAccounts(usable, DIGEST_FILTER_RELEVANT).length
+      setFilterId(rel > 0 && rel < usable.length ? DIGEST_FILTER_RELEVANT : DIGEST_FILTER_ALL)
       setRows([...new Set(r.data.accounts.map(why).filter((x): x is string => !!x))].map((text) => ({ id: text, ok: false, text })))
     })
     return () => {
       live = false
     }
-  }, [fmt, nonce, digest.seconds])
+  }, [fmt, nonce, digest.id, digest.seconds])
   /** `confirmed`: V2'de onay satır içi ikinci adımda verildi. */
   const send = async (confirmed = false) => {
     if (!sel.length || busy) return
@@ -1791,14 +1807,15 @@ export function DigestShare({ digest }: { digest: Pick<Digest, 'id' | 'caption' 
     setBusy(true)
     const out: typeof rows = []
     for (const id of sel) {
-      const r = await reelsCall<{ result: { success: boolean; error?: string; code?: string } }>('POST', '/api/admin/social/reels/digest/share', { digestId: digest.id, accountId: id, format: fmt })
+      const r = await reelsJob<{ result: { success: boolean; error?: string; code?: string } }>('/api/admin/social/reels/digest/share', { digestId: digest.id, accountId: id, format: fmt, async: true })
       const a = accounts.find((x) => x.accountId === id)
-      out.push({ id, ok: r.ok && r.data.result.success, text: `${a?.platform === 'instagram' ? 'Instagram' : a?.platform === 'threads' ? 'Threads' : 'Facebook'} · ${a?.displayName ?? id}: ${r.ok ? (r.data.result.success ? 'yayımlandı ✓' : r.data.result.error ?? r.data.result.code ?? 'başarısız') : r.error}` })
+      const hidden = a?.platform === 'youtube' ? youtubeHiddenLabel(info.youtubePrivacy) : undefined
+      out.push({ id, ok: r.ok && r.data.result.success, text: `${a ? SHARE_PLATFORM_NAME[a.platform] : 'Hesap'} · ${a?.displayName ?? id}: ${r.ok ? (r.data.result.success ? (hidden ? `yüklendi (${hidden})` : 'yayımlandı ✓') : r.data.result.error ?? r.data.result.code ?? 'başarısız') : r.error}` })
       setRows([...out])
     }
     setBusy(false)
   }
-  if (shell) return <DigestShareV2 c={{ fmt, setFmt, accounts, state, reload: () => setNonce((n) => n + 1), sel, setSel, rows, busy, send: () => void send(true), caption: digest.caption }} />
+  if (shell) return <DigestShareV2 c={{ fmt, setFmt, filters, filter, setFilter, ...info, accounts, state, reload: () => setNonce((n) => n + 1), sel, setSel, rows, busy, send: () => void send(true), caption: digest.caption }} />
   return (
     <div className="space-y-3 p-4 text-xs">
       <div className="flex gap-1.5">
@@ -1808,6 +1825,11 @@ export function DigestShare({ digest }: { digest: Pick<Digest, 'id' | 'caption' 
           </button>
         ))}
       </div>
+      {filters.length > 1 ? (
+        <select aria-label="Hesap süzgeci" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5">
+          {filters.map((f) => <option key={f.id} value={f.id}>{f.label} ({f.count})</option>)}
+        </select>
+      ) : null}
       {accounts.length > 1 ? (
         <button type="button" onClick={() => setSel(sel.length === accounts.length ? [] : accounts.map((a) => a.accountId))} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 font-bold text-white">
           {sel.length === accounts.length ? 'Temizle' : `Hepsini seç (${accounts.length})`}
@@ -1818,7 +1840,7 @@ export function DigestShare({ digest }: { digest: Pick<Digest, 'id' | 'caption' 
           <li key={a.accountId}>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={sel.includes(a.accountId)} onChange={() => setSel((c) => (c.includes(a.accountId) ? c.filter((x) => x !== a.accountId) : [...c, a.accountId]))} />
-              <span className="font-semibold">{a.platform === 'instagram' ? 'Instagram' : a.platform === 'threads' ? 'Threads' : 'Facebook'} · {a.displayName}{a.username ? ` (@${a.username})` : ''}</span>
+              <span className="font-semibold">{SHARE_PLATFORM_NAME[a.platform]} · {a.displayName}{a.username ? ` (@${a.username})` : ''}</span>
             </label>
           </li>
         ))}
