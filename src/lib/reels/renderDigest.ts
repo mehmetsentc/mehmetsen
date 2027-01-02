@@ -193,7 +193,17 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     m.font = `${listFont}px ${FONT_XB}`
     const listBoxW = timed ? Math.max(84, ...input.items.map((it) => Math.ceil(m.measureText(it.time ?? '').width) + 28)) : 84
     m.font = `36px ${FONT_MD}`
-    const listLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 126 - listBoxW - SAFE.x, 1)[0] ?? '')
+    // başlık iki satıra kadar açılır; sıkışık listede yazı, iki satır adıma sığacak kadar küçülür
+    const listRoomy = listStep >= 130 // kategori + iki satır başlık sığar
+    let listTextSize = listRoomy ? 36 : Math.min(36, Math.floor((listStep - 2) / 2.2))
+    const listWrap = (size: number, max?: number) => {
+      m.font = `${size}px ${FONT_MD}`
+      return input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 126 - listBoxW - SAFE.x, max))
+    }
+    // iki satıra sığmayan başlık varsa önce yazı küçülür, yine sığmazsa «…» ile kesilir
+    while (listTextSize > 28 && listWrap(listTextSize).some((x) => x.length > 2)) listTextSize--
+    const listTextLH = Math.round(listTextSize * (listRoomy ? 1.15 : 1.08))
+    const listLines = listWrap(listTextSize, 2)
 
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
@@ -237,7 +247,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       c.fillText(dl, (REEL_W - c.measureText(dl).width) / 2, 700)
       c.restore()
       // numbered list
-      listLines.forEach((line, i) => {
+      listLines.forEach((lines, i) => {
         const a = span(lt, 0.7 + i * 0.18, 1.0 + i * 0.18)
         // list stays above the Instagram caption area (SAFE.bottom)
         const y = 790 + i * listStep
@@ -255,15 +265,15 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
         c.fillText(ns, SAFE.x + listBoxW / 2 - c.measureText(ns).width / 2, y + listBox / 2 + 2)
         const tx = SAFE.x + listBoxW + 26
         // sıkışık listede kategori satırı sığmaz; başlık kutuyla ortalanır
-        if (listBox === 84) {
+        if (listRoomy) {
           c.font = `26px ${FONT_XB}`
           c.fillStyle = MUTED
           c.textBaseline = 'top'
           c.fillText(input.items[i]!.category.toLocaleUpperCase('tr-TR'), tx, y + 2)
         }
-        c.font = `36px ${FONT_MD}`
+        c.font = `${listTextSize}px ${FONT_MD}`
         c.fillStyle = WHITE
-        c.fillText(line, tx, listBox === 84 ? y + 38 : y + listBox / 2 + 2)
+        lines.forEach((line, k) => c.fillText(line, tx, listRoomy ? y + 38 + k * listTextLH : y + listBox / 2 + 2 + (k - (lines.length - 1) / 2) * listTextLH))
         c.restore()
       })
     }
